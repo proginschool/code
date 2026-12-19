@@ -25,11 +25,31 @@ let sharedCStdinBuf = '';
 let waitDurationMs = 0;
 let runtimePatched = false;
 let trackedAllocBytes = 0;
+let stdinTransport = 'none'; // 'sab' | 'native' | 'sw' | 'none'
+let stdinSeq = 0;
 
 const textDecoder = new TextDecoder('utf-8');
 
 function post(type, payload = {}) {
   self.postMessage({ type, ...payload });
+}
+
+function probeSyncEndpoint(url) {
+  try {
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', url, false);
+    xhr.send();
+    return xhr.status === 200 && String(xhr.responseText || '').trim() === 'ok';
+  } catch {
+    return false;
+  }
+}
+
+function resolveStdinTransport(preferNative) {
+  if (ctrlArray && dataArray) return 'sab';
+  if (preferNative && probeSyncEndpoint('../__ide_native_stdin__?ping=1')) return 'native';
+  if (probeSyncEndpoint('../__ide_sw_stdin__?ping=1')) return 'sw';
+  return 'none';
 }
 
 function ensureJSCPP() {
@@ -80,23 +100,60 @@ function patchRuntimeMemoryAccounting(rt) {
 
 function readInteractiveLine() {
   if (interactiveEof) return '';
-  if (!ctrlArray || !dataArray) return '';
 
-  const t0 = performance.now();
-  Atomics.store(ctrlArray, 0, 0);
-  post('stdin_request');
-  Atomics.wait(ctrlArray, 0, 0);
-  waitDurationMs += performance.now() - t0;
+  if (stdinTransport === 'sab' && ctrlArray && dataArray) {
+    const t0 = performance.now();
+    Atomics.store(ctrlArray, 0, 0);
+    post('stdin_request', { transport: 'sab' });
+    Atomics.wait(ctrlArray, 0, 0);
+    waitDurationMs += performance.now() - t0;
 
-  const state = Atomics.load(ctrlArray, 0);
-  if (state === 2) {
-    interactiveEof = true;
-    return '';
+    const state = Atomics.load(ctrlArray, 0);
+    if (state === 2) {
+      interactiveEof = true;
+      return '';
+    }
+
+    const byteLen = Atomics.load(ctrlArray, 1);
+    const copy = dataArray.slice(0, byteLen);
+    return textDecoder.decode(copy) + '\n';
   }
 
-  const byteLen = Atomics.load(ctrlArray, 1);
-  const copy = dataArray.slice(0, byteLen);
-  return textDecoder.decode(copy) + '\n';
+  if (stdinTransport === 'native' || stdinTransport === 'sw') {
+    const reqId = 'cpp_' + Date.now() + '_' + (++stdinSeq);
+    const endpoint =
+      stdinTransport === 'native'
+        ? `../__ide_native_stdin__?id=${encodeURIComponent(reqId)}`
+        : `../__ide_sw_stdin__?id=${encodeURIComponent(reqId)}`;
+
+    const t0 = performance.now();
+    post('stdin_request', { reqId, transport: stdinTransport });
+
+    try {
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', endpoint, false);
+      xhr.send();
+      waitDurationMs += performance.now() - t0;
+
+      if (xhr.status !== 200) {
+        interactiveEof = true;
+        return '';
+      }
+      const parsed = JSON.parse(xhr.responseText || '{}');
+      if (parsed.eof) {
+        interactiveEof = true;
+        return '';
+      }
+      return String(parsed.value != null ? parsed.value : '') + '\n';
+    } catch {
+      waitDurationMs += performance.now() - t0;
+      interactiveEof = true;
+      return '';
+    }
+  }
+
+  interactiveEof = true;
+  return '';
 }
 
 /* ---------------- LOCAL #include & <bits/stdc++.h> RESOLVER ---------------- */
@@ -502,12 +559,24 @@ self.onmessage = (event) => {
     waitDurationMs = 0;
     trackedAllocBytes = 0;
 
+    const mode = msg.mode || 'interactive';
+    const rawCode = msg.code || '';
+    stdinTransport = mode === 'interactive' ? resolveStdinTransport(!!msg.preferNativeStdin) : 'none';
+
+    if (
+      mode === 'interactive' &&
+      stdinTransport === 'none' &&
+      /\b(cin|scanf|getchar|gets|fgets|getline)\b/.test(rawCode)
+    ) {
+      post('stdin_unsupported', { lang: 'cpp' });
+      return;
+    }
+
     try {
       ensureJSCPP();
       post('status', { state: 'running', textKey: 'running' });
 
       const startTime = performance.now();
-      const mode = msg.mode || 'interactive';
       const preparedStdin = msg.stdin || '';
       currentMode = mode;
 
@@ -525,7 +594,7 @@ self.onmessage = (event) => {
       };
 
       const initialInput = mode === 'interactive' ? '' : preparedStdin;
-      const runnableCode = preprocessSource(msg.code || '', null, '');
+      const runnableCode = preprocessSource(rawCode, null, '');
       const exitCode = self.JSCPP.run(runnableCode, initialInput, config);
       const cpuMs = Math.max(0, Math.round(performance.now() - startTime - waitDurationMs));
 

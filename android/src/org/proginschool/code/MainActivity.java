@@ -25,11 +25,14 @@ import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
+import android.webkit.ServiceWorkerClient;
 import android.webkit.ServiceWorkerController;
+import android.webkit.ServiceWorkerWebSettings;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -40,9 +43,16 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends Activity {
 
@@ -50,6 +60,16 @@ public class MainActivity extends Activity {
     public static final String APP_URL = "https://proginschool.github.io/code/";
 
     private static final int FILE_CHOOSER_REQUEST_CODE = 1001;
+    private static final String NATIVE_STDIN_SUFFIX = "/__ide_native_stdin__";
+
+    private static final class StdinWaiter {
+        final CountDownLatch latch = new CountDownLatch(1);
+        volatile String value = "";
+        volatile boolean eof = false;
+    }
+
+    private final ConcurrentHashMap<String, StdinWaiter> pendingStdin = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, String> earlyStdinJson = new ConcurrentHashMap<>();
 
     private FrameLayout rootContainer;
     private WebView webView;
@@ -151,17 +171,142 @@ public class MainActivity extends Activity {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             try {
-                ServiceWorkerController.getInstance()
-                        .getServiceWorkerWebSettings()
-                        .setAllowContentAccess(true);
+                ServiceWorkerController swController = ServiceWorkerController.getInstance();
+                ServiceWorkerWebSettings swSettings = swController.getServiceWorkerWebSettings();
+                swSettings.setAllowContentAccess(true);
+                swSettings.setAllowFileAccess(true);
+                swSettings.setBlockNetworkLoads(false);
+                swSettings.setCacheMode(WebSettings.LOAD_DEFAULT);
+
+                swController.setServiceWorkerClient(new ServiceWorkerClient() {
+                    @Override
+                    public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) {
+                        return maybeHandleNativeStdin(request);
+                    }
+                });
             } catch (Throwable ignored) {
-                // Some WebView implementations may not expose SW settings
+                // Some WebView implementations may not expose SW controller
             }
         }
     }
 
+    private static String escapeJsonString(String input) {
+        if (input == null) return "";
+        StringBuilder sb = new StringBuilder(input.length() + 16);
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            switch (c) {
+                case '"':  sb.append("\\\""); break;
+                case '\\': sb.append("\\\\"); break;
+                case '\b': sb.append("\\b"); break;
+                case '\f': sb.append("\\f"); break;
+                case '\n': sb.append("\\n"); break;
+                case '\r': sb.append("\\r"); break;
+                case '\t': sb.append("\\t"); break;
+                default:
+                    if (c < 0x20) {
+                        sb.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String buildStdinJson(String value, boolean eof) {
+        return "{\"eof\":" + (eof ? "true" : "false") + ",\"value\":\"" + escapeJsonString(value) + "\"}";
+    }
+
+    private static WebResourceResponse makeNoCacheResponse(String mimeType, String body) {
+        byte[] data = body.getBytes(StandardCharsets.UTF_8);
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cache-Control", "no-store, no-cache, must-revalidate");
+        headers.put("Pragma", "no-cache");
+        headers.put("Access-Control-Allow-Origin", "*");
+        return new WebResourceResponse(
+                mimeType,
+                "UTF-8",
+                200,
+                "OK",
+                headers,
+                new ByteArrayInputStream(data)
+        );
+    }
+
+    /**
+     * Native synchronous stdin bridge for Dedicated Web Workers (Python Pyodide & C/C++ JSCPP).
+     * Runs on WebView's IO thread (never the UI thread), allowing interactive input()/cin/scanf
+     * without requiring SharedArrayBuffer (which Android WebView does not expose via COOP/COEP).
+     */
+    private WebResourceResponse maybeHandleNativeStdin(WebResourceRequest request) {
+        if (request == null || request.getUrl() == null) return null;
+        Uri uri = request.getUrl();
+        String path = uri.getPath();
+        if (path == null || !path.endsWith(NATIVE_STDIN_SUFFIX)) {
+            return null;
+        }
+
+        if ("1".equals(uri.getQueryParameter("ping"))) {
+            return makeNoCacheResponse("text/plain", "ok");
+        }
+
+        String id = uri.getQueryParameter("id");
+        if (id == null || id.isEmpty()) {
+            return makeNoCacheResponse("application/json", buildStdinJson("", true));
+        }
+
+        String early = earlyStdinJson.remove(id);
+        if (early != null) {
+            return makeNoCacheResponse("application/json", early);
+        }
+
+        StdinWaiter waiter = new StdinWaiter();
+        pendingStdin.put(id, waiter);
+
+        // Re-check in case submitStdin raced between early check and put
+        early = earlyStdinJson.remove(id);
+        if (early != null) {
+            pendingStdin.remove(id);
+            return makeNoCacheResponse("application/json", early);
+        }
+
+        try {
+            boolean completed = waiter.latch.await(15, TimeUnit.MINUTES);
+            pendingStdin.remove(id);
+            if (!completed) {
+                return makeNoCacheResponse("application/json", buildStdinJson("", true));
+            }
+            return makeNoCacheResponse("application/json", buildStdinJson(waiter.value, waiter.eof));
+        } catch (InterruptedException e) {
+            pendingStdin.remove(id);
+            Thread.currentThread().interrupt();
+            return makeNoCacheResponse("application/json", buildStdinJson("", true));
+        }
+    }
+
+    private void cancelAllStdinInternal() {
+        for (Map.Entry<String, StdinWaiter> entry : pendingStdin.entrySet()) {
+            StdinWaiter w = entry.getValue();
+            if (w != null) {
+                w.eof = true;
+                w.value = "";
+                w.latch.countDown();
+            }
+        }
+        pendingStdin.clear();
+        earlyStdinJson.clear();
+    }
+
     private void configureWebClients(WebView wv) {
         wv.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                WebResourceResponse nativeResp = maybeHandleNativeStdin(request);
+                if (nativeResp != null) return nativeResp;
+                return super.shouldInterceptRequest(view, request);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -405,6 +550,30 @@ public class MainActivity extends Activity {
             byte[] decoded = Base64.decode(base64Data, Base64.DEFAULT);
             saveBytesToDownloads(filename, decoded, mimeType);
         }
+
+        @JavascriptInterface
+        public boolean hasStdinBridge() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public void submitStdin(String id, String value, boolean eof) {
+            if (id == null || id.isEmpty()) return;
+            String safeVal = value != null ? value : "";
+            StdinWaiter waiter = pendingStdin.remove(id);
+            if (waiter != null) {
+                waiter.value = safeVal;
+                waiter.eof = eof;
+                waiter.latch.countDown();
+            } else {
+                earlyStdinJson.put(id, buildStdinJson(safeVal, eof));
+            }
+        }
+
+        @JavascriptInterface
+        public void cancelAllStdin() {
+            cancelAllStdinInternal();
+        }
     }
 
     private int dp(int value) {
@@ -457,5 +626,11 @@ public class MainActivity extends Activity {
         if (webView != null) {
             webView.saveState(outState);
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        cancelAllStdinInternal();
+        super.onDestroy();
     }
 }

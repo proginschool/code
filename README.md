@@ -74,12 +74,11 @@ flowchart TB
    - `Cross-Origin-Embedder-Policy: credentialless`
    Це вмикає `window.crossOriginIsolated === true` та відкриває доступ до `SharedArrayBuffer` і `Atomics`.
 
-2. **Синхронізація між Worker та UI (`SharedArrayBuffer` + `Atomics`):**
-   Виділяється спільний буфер пам'яті (`128 КБ`: перші 8 байт — два `Int32` для статусу та довжини, решта — UTF-8 дані рядка):
-   - Коли Python або C/C++ у Web Worker викликає читання зі `stdin`, воркер надсилає повідомлення `stdin_request` у головний потік і засинає на `Atomics.wait(ctrlArray, 0, 0)`.
-   - Головний потік рендерить класичний миготливий блоковий курсор термінала (`█`) прямо в поточному рядку виводу, зчитуючи клавіатурний ввід через приховане поле без візуальної підсвітки чи зміни стилю тексту.
-   - Після натискання `Enter` (або `Ctrl+D` для `EOF`) головний потік кодує текст у UTF-8, записує в `SharedArrayBuffer` і будить воркер через `Atomics.notify(ctrlArray, 0, 1)`.
-   - Воркер копіює байти з shared-буфера, декодує рядок і повертає його програмі.
+2. **Трирівнева синхронізація `stdin` між Worker та UI (працює і на ПК, і в Android WebView / планшетах):**
+   - **Рівень 1 — `SharedArrayBuffer` + `Atomics` (ПК-браузери з COI):** виділяється спільний буфер (`128 КБ`); воркер надсилає `stdin_request` і засинає на `Atomics.wait(ctrlArray, 0, 0)`, а після натискання `Enter` (або `Ctrl+D`) головний потік записує UTF-8 байти й будить воркер через `Atomics.notify`.
+   - **Рівень 2 — Нативний Android-міст (`MainActivity.java`):** оскільки Android `WebView` не вмикає `SharedArrayBuffer` через COOP/COEP, у нативній оболонці реалізовано синхронний канал через `shouldInterceptRequest` (`WebViewClient` + `ServiceWorkerController`) і `@JavascriptInterface` (`AndroidIDE.submitStdin` / `cancelAllStdin`). Воркер блокується на синхронному `XMLHttpRequest` до віртуального ендпоінта `/__ide_native_stdin__` (у фоновому IO-потоці Android, без блокування UI), тому **повноцінний Python (Pyodide) та C/C++ (JSCPP)** працюють в інтерактивному режимі прямо в Android-додатку.
+   - **Рівень 3 — Service Worker Stdin Relay (`coi-serviceworker.js`):** для браузерів без `SharedArrayBuffer` (наприклад, мобільні браузери, iPadOS або попередня версія APK) синхронний запит воркера перехоплюється `coi-serviceworker.js` через `/__ide_sw_stdin__`, а відповідь доставляється з головного потоку після вводу в терміналі.
+   - **Резервний режим (`file://`):** якщо сторінку відкрито локально з диска без сервера та Service Worker, Python коректно переходить на резервний Skulpt (`__main__`), а для C/C++ доступний режим «Вхідні дані».
 
 3. **Захист від нескінченних циклів:**
    Оскільки код виконується у Web Worker, натискання **Зупинити** або `Ctrl+C` викликає `worker.terminate()`, миттєво перериваючи навіть `while True: pass` або `while (1) {}` без підвисання вкладки браузера.
@@ -345,6 +344,8 @@ gcc main.c && ./main.out
 
 ### Особливості Android-оболонки
 - **Завжди актуальна версія:** усі оновлення веб-сайту автоматично підвантажуються онлайн без перевстановлення APK.
+- **Повноцінний інтерактивний Python (Pyodide) та C/C++ (JSCPP):** вбудований нативний `stdin`-міст (`WebViewClient.shouldInterceptRequest` + `ServiceWorkerController` + `AndroidIDE.submitStdin`) забезпечує повноцінну роботу `input()`, `cin`, `scanf()`, `requests`, `numpy`, `pandas`, `matplotlib` в Android `WebView` без залежності від `SharedArrayBuffer`.
+- **Чистий мінімалістичний логотип додатка:** білий фон із чітким логотипом `{PROGINSCHOOL}` та підписом `code` без декоративних ліній і підкреслень (згенеровано для всіх щільностей екранів `mdpi`–`xxxhdpi` та `assets/icon-512.png`).
 - **Справжній повний екран для планшетів і телефонів:** ховає статус-бар і навігаційну панель (`WindowInsetsController` на Android 11+ та `IMMERSIVE_STICKY` на Android 7–10), підтримує портретну й альбомну орієнтацію без перезавантаження сторінки та тримає екран увімкненим під час демонстрацій (`FLAG_KEEP_SCREEN_ON`).
 - **Коректна робота з клавіатурою та без зайвих підказок:** `WebView` автоматично підлаштовується над екранною клавіатурою (`WindowInsets.Type.ime()`) і вимикає системне автозаповнення паролів/карток (`IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS`).
 - **Нативне завантаження та збереження файлів:** підтримує вибір локальних файлів (`onShowFileChooser`), діалоги створення файлів (`onJsPrompt`) та збереження окремих файлів і `.zip`-проєктів прямо в системну папку `Downloads/` через `AndroidIDE`-міст (`MediaStore.Downloads`).

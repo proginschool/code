@@ -16,11 +16,64 @@ let dataArray = null;
 let interactiveEof = false;
 let waitDurationMs = 0;
 let requestsPatched = false;
+let stdinTransport = 'none'; // 'sab' | 'native' | 'sw' | 'none'
+let stdinSeq = 0;
 
 const textDecoder = new TextDecoder('utf-8');
 
 function post(type, payload = {}) {
   self.postMessage({ type, ...payload });
+}
+
+function probeSyncEndpoint(url) {
+  try {
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', url, false);
+    xhr.send();
+    return xhr.status === 200 && String(xhr.responseText || '').trim() === 'ok';
+  } catch {
+    return false;
+  }
+}
+
+function resolveStdinTransport(preferNative) {
+  if (ctrlArray && dataArray) return 'sab';
+  if (preferNative && probeSyncEndpoint('../__ide_native_stdin__?ping=1')) return 'native';
+  if (probeSyncEndpoint('../__ide_sw_stdin__?ping=1')) return 'sw';
+  return 'none';
+}
+
+function readInteractiveLineViaSyncXhr(transport) {
+  const reqId = 'py_' + Date.now() + '_' + (++stdinSeq);
+  const endpoint =
+    transport === 'native'
+      ? `../__ide_native_stdin__?id=${encodeURIComponent(reqId)}`
+      : `../__ide_sw_stdin__?id=${encodeURIComponent(reqId)}`;
+
+  const t0 = performance.now();
+  post('stdin_request', { reqId, transport });
+
+  try {
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', endpoint, false);
+    xhr.send();
+    waitDurationMs += performance.now() - t0;
+
+    if (xhr.status !== 200) {
+      interactiveEof = true;
+      return null;
+    }
+    const parsed = JSON.parse(xhr.responseText || '{}');
+    if (parsed.eof) {
+      interactiveEof = true;
+      return null;
+    }
+    return String(parsed.value != null ? parsed.value : '') + '\n';
+  } catch {
+    waitDurationMs += performance.now() - t0;
+    interactiveEof = true;
+    return null;
+  }
 }
 
 async function ensurePyodide() {
@@ -52,23 +105,31 @@ async function ensurePyodide() {
 
     instance.globals.set('_js_read_interactive_line', () => {
       if (interactiveEof) return null;
-      if (!ctrlArray || !dataArray) return null;
 
-      const t0 = performance.now();
-      Atomics.store(ctrlArray, 0, 0);
-      post('stdin_request');
-      Atomics.wait(ctrlArray, 0, 0);
-      waitDurationMs += performance.now() - t0;
+      if (stdinTransport === 'sab' && ctrlArray && dataArray) {
+        const t0 = performance.now();
+        Atomics.store(ctrlArray, 0, 0);
+        post('stdin_request', { transport: 'sab' });
+        Atomics.wait(ctrlArray, 0, 0);
+        waitDurationMs += performance.now() - t0;
 
-      const state = Atomics.load(ctrlArray, 0);
-      if (state === 2) {
-        interactiveEof = true;
-        return null;
+        const state = Atomics.load(ctrlArray, 0);
+        if (state === 2) {
+          interactiveEof = true;
+          return null;
+        }
+
+        const byteLen = Atomics.load(ctrlArray, 1);
+        const copy = dataArray.slice(0, byteLen);
+        return textDecoder.decode(copy) + '\n';
       }
 
-      const byteLen = Atomics.load(ctrlArray, 1);
-      const copy = dataArray.slice(0, byteLen);
-      return textDecoder.decode(copy) + '\n';
+      if (stdinTransport === 'native' || stdinTransport === 'sw') {
+        return readInteractiveLineViaSyncXhr(stdinTransport);
+      }
+
+      interactiveEof = true;
+      return null;
     });
 
     instance.runPython(`
@@ -477,9 +538,17 @@ self.onmessage = async (event) => {
     interactiveEof = false;
     waitDurationMs = 0;
 
+    const code = msg.code || '';
+    const mode = msg.mode || 'interactive';
+    stdinTransport = mode === 'interactive' ? resolveStdinTransport(!!msg.preferNativeStdin) : 'none';
+
+    if (mode === 'interactive' && stdinTransport === 'none' && /\binput\s*\(|sys\.stdin\b/.test(code)) {
+      post('stdin_unsupported', { lang: 'python' });
+      return;
+    }
+
     try {
       const py = await ensurePyodide();
-      const code = msg.code || '';
       const filename = msg.filename || 'main.py';
       const argv = Array.isArray(msg.argv) && msg.argv.length > 0 ? msg.argv : [filename];
       const vfsJson = JSON.stringify(msg.vfs || { files: {}, dirs: [] });
@@ -498,7 +567,7 @@ self.onmessage = async (event) => {
           code,
           filename,
           pyArgv,
-          msg.mode || 'interactive',
+          mode,
           msg.stdin || '',
           hasMpl,
           vfsJson,

@@ -237,7 +237,7 @@ int main() {
       },
       stoppedMsg: '^C',
       compiledOk: (bin, ms) => `[ok] Compiled -> ./${bin} (${ms} ms)`,
-      needHttpCpp: 'Interactive C/C++ requires HTTPS (GitHub Pages) or http://localhost. Use `< input.txt` or Input mode.',
+      needHttpCpp: 'Інтерактивний ввід C/C++ недоступний у цьому режимі. Оновіть сторінку або перемкніться на «Вхідні дані».',
       downloadPng: 'Завантажити PNG',
       fileTypeText: 'Текст',
     },
@@ -378,7 +378,7 @@ int main() {
       lines: (n) => (n === 1 ? '1 line' : `${n} lines`),
       stoppedMsg: '^C',
       compiledOk: (bin, ms) => `[ok] Compiled -> ./${bin} (${ms} ms)`,
-      needHttpCpp: 'Interactive C/C++ requires HTTPS (GitHub Pages) or http://localhost. Use `< input.txt` or Input data mode.',
+      needHttpCpp: 'Interactive C/C++ input is unavailable in this environment. Reload the page or switch to "Input data" mode.',
       downloadPng: 'Download PNG',
       fileTypeText: 'Text',
     },
@@ -731,7 +731,8 @@ int main() {
 
   // ---------------- WORKER & IPC STATE ----------------
   const textEncoder = new TextEncoder();
-  const hasSAB = typeof SharedArrayBuffer !== 'undefined' && window.crossOriginIsolated;
+  const forceNoSab = new URLSearchParams(window.location.search).has('nosab');
+  const hasSAB = !forceNoSab && typeof SharedArrayBuffer !== 'undefined' && window.crossOriginIsolated;
   const sharedBuffer = hasSAB ? new SharedArrayBuffer(131072) : null;
   const ctrlArray = sharedBuffer ? new Int32Array(sharedBuffer, 0, 2) : null;
   const dataArray = sharedBuffer ? new Uint8Array(sharedBuffer, 8) : null;
@@ -750,7 +751,86 @@ int main() {
   let suppressEditorChange = false;
   let activeInlineInputEl = null;
   let activeInlineWrapEl = null;
+  let activeStdinReq = null;
+  let swKeepaliveTimer = null;
   let activeHelpModalKind = null;
+
+  function hasAndroidStdinBridge() {
+    try {
+      return !!(
+        window.AndroidIDE &&
+        typeof window.AndroidIDE.hasStdinBridge === 'function' &&
+        window.AndroidIDE.hasStdinBridge()
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function stopSwKeepalive() {
+    if (swKeepaliveTimer) {
+      clearInterval(swKeepaliveTimer);
+      swKeepaliveTimer = null;
+    }
+  }
+
+  function startSwKeepalive() {
+    stopSwKeepalive();
+    swKeepaliveTimer = setInterval(() => {
+      if (!state.waitingInput) {
+        stopSwKeepalive();
+        return;
+      }
+      fetch('./__ide_sw_stdin__?ping=1', { cache: 'no-store' }).catch(() => {});
+    }, 15000);
+  }
+
+  function deliverSwStdinReply(id, value, eof) {
+    if (!id) return;
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage({
+          type: 'stdin_reply',
+          id,
+          value,
+          eof: !!eof,
+        });
+      }
+    } catch {
+      // fall through to fetch relay
+    }
+    fetch('./__ide_sw_stdin_reply__', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, value, eof: !!eof }),
+      cache: 'no-store',
+    }).catch(() => {});
+  }
+
+  function cancelAllPendingStdinTransports() {
+    stopSwKeepalive();
+    activeStdinReq = null;
+    if (hasAndroidStdinBridge()) {
+      try {
+        window.AndroidIDE.cancelAllStdin();
+      } catch {
+        // ignore
+      }
+    }
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+      try {
+        navigator.serviceWorker.controller.postMessage({ type: 'stdin_cancel_all' });
+      } catch {
+        // ignore
+      }
+      fetch('./__ide_sw_stdin_reply__', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cancelAll: true }),
+        cache: 'no-store',
+      }).catch(() => {});
+    }
+  }
 
   function t() {
     return I18N[state.locale] || I18N.uk;
@@ -1572,6 +1652,20 @@ int main() {
       return;
     }
 
+    stopSwKeepalive();
+    const req = activeStdinReq;
+    activeStdinReq = null;
+
+    if (req && req.transport === 'native' && req.reqId && hasAndroidStdinBridge()) {
+      window.AndroidIDE.submitStdin(req.reqId, value, !!isEof);
+      return;
+    }
+
+    if (req && req.transport === 'sw' && req.reqId) {
+      deliverSwStdinReply(req.reqId, value, !!isEof);
+      return;
+    }
+
     if (ctrlArray && dataArray) {
       if (isEof) {
         Atomics.store(ctrlArray, 1, 0);
@@ -1592,13 +1686,13 @@ int main() {
   function getOrCreateWorker(langKey) {
     if (langKey === 'python') {
       if (!pyWorker) {
-        pyWorker = new Worker('./workers/py-worker.js?v=8');
+        pyWorker = new Worker('./workers/py-worker.js?v=9');
         bindWorkerEvents(pyWorker, 'python');
       }
       return pyWorker;
     }
     if (!cppWorker) {
-      cppWorker = new Worker('./workers/cpp-worker.js?v=8');
+      cppWorker = new Worker('./workers/cpp-worker.js?v=9');
       bindWorkerEvents(cppWorker, 'cpp');
     }
     return cppWorker;
@@ -1658,7 +1752,19 @@ int main() {
           appendPlotImage(msg.dataUrl);
           break;
         case 'stdin_request':
+          activeStdinReq = {
+            reqId: msg.reqId || null,
+            transport: msg.transport || 'sab',
+          };
+          if (activeStdinReq.transport === 'sw') {
+            startSwKeepalive();
+          }
           showInlineTerminalInput();
+          break;
+        case 'stdin_unsupported':
+          if (!state.isRunning || activeWorkerLang !== workerKind) break;
+          activeWorkerLang = null;
+          resolveActiveRun({ stdinUnsupported: true });
           break;
         case 'compile_done': {
           const resolver = pendingCompiles.get(msg.reqId);
@@ -1703,6 +1809,7 @@ int main() {
     abortPipeline = true;
     fallbackAborted = true;
     removeInlineInput();
+    cancelAllPendingStdinTransports();
 
     if (pendingFallbackResolver) {
       const resolve = pendingFallbackResolver;
@@ -1768,6 +1875,8 @@ int main() {
         if (!fallbackAborted) appendConsole(text, 'out-chunk');
       },
       read: (filename) => {
+        const clean = String(filename || '').replace(/^\.\//, '');
+        if (ws().files[clean] !== undefined) return ws().files[clean];
         if (!Sk.builtinFiles || !Sk.builtinFiles.files[filename]) throw `File not found: '${filename}'`;
         return Sk.builtinFiles.files[filename];
       },
@@ -1786,7 +1895,7 @@ int main() {
     });
 
     try {
-      await Sk.misceval.asyncToPromise(() => Sk.importMainWithBody('main.py', false, code, true));
+      await Sk.misceval.asyncToPromise(() => Sk.importMainWithBody('__main__', false, code, true));
       return { exitCode: 0, elapsedMs: Math.round(performance.now() - startTime), peakMemoryBytes: null, hasMetrics: true };
     } catch (err) {
       if (!fallbackAborted) appendErrorBlock(err.toString());
@@ -1794,12 +1903,9 @@ int main() {
     }
   }
 
-  function runPythonInWorker({ code, filename, argv, mode, stdin }) {
-    if (mode === 'interactive' && !hasSAB) {
-      return runPythonSkulptFallback(code);
-    }
+  async function runPythonInWorker({ code, filename, argv, mode, stdin }) {
     const w = ws();
-    return new Promise((resolve) => {
+    const res = await new Promise((resolve) => {
       currentRunPromiseResolve = resolve;
       const worker = getOrCreateWorker('python');
       activeWorkerLang = 'python';
@@ -1813,8 +1919,13 @@ int main() {
         vfs: { files: w.files, dirs: w.dirs },
         cwd: w.cwd,
         sab: sharedBuffer,
+        preferNativeStdin: hasAndroidStdinBridge(),
       });
     });
+    if (res && res.stdinUnsupported) {
+      return runPythonSkulptFallback(code);
+    }
+    return res;
   }
 
   function compileCppInWorker({ code, compiler, filename }) {
@@ -1836,12 +1947,8 @@ int main() {
     });
   }
 
-  function runCppInWorker({ code, compiler, filename, mode, stdin }) {
-    if (mode === 'interactive' && !hasSAB) {
-      appendErrorBlock(t().needHttpCpp);
-      return Promise.resolve({ exitCode: 1, elapsedMs: 0, peakMemoryBytes: null });
-    }
-    return new Promise((resolve) => {
+  async function runCppInWorker({ code, compiler, filename, mode, stdin }) {
+    const res = await new Promise((resolve) => {
       currentRunPromiseResolve = resolve;
       const worker = getOrCreateWorker('cpp');
       activeWorkerLang = 'cpp';
@@ -1853,8 +1960,14 @@ int main() {
         mode,
         stdin,
         sab: sharedBuffer,
+        preferNativeStdin: hasAndroidStdinBridge(),
       });
     });
+    if (res && res.stdinUnsupported) {
+      appendErrorBlock(t().needHttpCpp);
+      return { exitCode: 1, elapsedMs: 0, peakMemoryBytes: null };
+    }
+    return res;
   }
 
   // ---------------- SHELL PARSER & PER-PROJECT VFS COMMANDS ----------------
