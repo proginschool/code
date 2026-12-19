@@ -488,6 +488,10 @@ button {
 [data-theme="dark"] .theme-btn .icon-moon { display: none; }
 [data-theme="light"] .theme-btn .icon-sun { display: none; }
 
+#fullscreenBtn .icon-fs-exit { display: none; }
+#fullscreenBtn.is-fullscreen .icon-fs-enter { display: none; }
+#fullscreenBtn.is-fullscreen .icon-fs-exit { display: block; }
+
 /* ---------------- WORKSPACE & 4 LAYOUTS ---------------- */
 .workspace {
   flex: 1;

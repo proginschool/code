@@ -40,7 +40,7 @@ async function ensurePyodide() {
       if (!text) return;
       const str = String(text);
       if (/Matplotlib is building the font cache/i.test(str)) {
-        post('sys', { text: str.trim() });
+        post('status', { state: 'loading', textKey: 'loadingPackages', packages: 'matplotlib' });
       } else {
         post('stderr', { text: str });
       }
@@ -342,8 +342,7 @@ def _run_user_code(source_code, filename, argv_list, mode, prepared_stdin, has_m
 async function ensureRequestsPatched(py) {
   if (requestsPatched) return;
 
-  post('status', { state: 'loading', textKey: 'loadingPackages', packages: 'requests, pyodide-http' });
-  post('sys', { text: '[pyodide] Loading packages: requests, pyodide-http...' });
+  post('status', { state: 'loading', textKey: 'loadingPackages', packages: 'requests' });
 
   await py.loadPackage(['requests', 'micropip']);
 
@@ -445,7 +444,6 @@ async function preloadImportsIfNeeded(py, code) {
     });
     if (missing.length > 0) {
       post('status', { state: 'loading', textKey: 'loadingPackages', packages: missing.join(', ') });
-      post('sys', { text: `[pyodide] Loading packages: ${missing.join(', ')}...` });
     }
     await py.loadPackagesFromImports(code);
   }

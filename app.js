@@ -142,7 +142,7 @@ int main() {
       exitCode: (c) => `Код ${c}`,
       loadingPython: 'Завантаження Python...',
       loadingCpp: 'Завантаження C/C++...',
-      loadingPackages: (pkgs) => `Завантаження: ${pkgs}...`,
+      loadingPackages: (pkgs) => `Завантаження пакетів: ${pkgs}...`,
       metricTime: 'Час',
       metricMem: "Пам'ять",
       unitSec: 'с',
@@ -151,6 +151,8 @@ int main() {
       unitKB: 'КБ',
       unitMB: 'МБ',
       themeTitle: 'Змінити тему (світла / темна)',
+      fullscreenEnterTitle: 'На весь екран',
+      fullscreenExitTitle: 'Вийти з повноекранного режиму',
       helpTitle: 'Довідка терміналу',
       helpSections: [
         {
@@ -266,7 +268,7 @@ int main() {
       exitCode: (c) => `Exit ${c}`,
       loadingPython: 'Loading Python...',
       loadingCpp: 'Loading C/C++...',
-      loadingPackages: (pkgs) => `Loading: ${pkgs}...`,
+      loadingPackages: (pkgs) => `Loading packages: ${pkgs}...`,
       metricTime: 'Time',
       metricMem: 'Memory',
       unitSec: 's',
@@ -275,6 +277,8 @@ int main() {
       unitKB: 'KB',
       unitMB: 'MB',
       themeTitle: 'Toggle theme (Light / Dark)',
+      fullscreenEnterTitle: 'Fullscreen',
+      fullscreenExitTitle: 'Exit fullscreen',
       helpTitle: 'Terminal Reference',
       helpSections: [
         {
@@ -393,6 +397,7 @@ int main() {
   const runBtn = document.getElementById('runBtn');
   const runLabelEl = document.getElementById('runLabel');
   const themeBtn = document.getElementById('themeBtn');
+  const fullscreenBtn = document.getElementById('fullscreenBtn');
   const resetCodeBtn = document.getElementById('resetCodeBtn');
   const clearCodeBtn = document.getElementById('clearCodeBtn');
   const copyCodeBtn = document.getElementById('copyCodeBtn');
@@ -692,6 +697,7 @@ int main() {
   let pyWorker = null;
   let cppWorker = null;
   let activeWorkerLang = null;
+  const runtimeState = { python: 'idle', cpp: 'idle' };
   let currentRunPromiseResolve = null;
   let compileReqCounter = 0;
   const pendingCompiles = new Map();
@@ -830,6 +836,7 @@ int main() {
     newFileLabelEl.textContent = d.newFile;
     uploadFileLabelEl.textContent = d.uploadFile;
     themeBtn.title = d.themeTitle;
+    updateFullscreenUI();
     mainSplitterEl.title = d.splitterTitle;
     zoomResetBtn.title = d.zoomResetTitle;
     termZoomResetBtn.title = d.zoomResetTitle;
@@ -847,8 +854,72 @@ int main() {
       btn.setAttribute('aria-label', title);
     });
 
-    if (!state.isRunning) setStatus('idle', d.ready);
+    if (!state.isRunning) syncIdleRuntimeStatus();
     updateStdinMeta();
+  }
+
+  function isFullscreenActive() {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function updateFullscreenUI() {
+    const active = isFullscreenActive();
+    const d = t();
+    fullscreenBtn.classList.toggle('is-fullscreen', active);
+    const label = active ? d.fullscreenExitTitle : d.fullscreenEnterTitle;
+    fullscreenBtn.title = label;
+    fullscreenBtn.setAttribute('aria-label', label);
+  }
+
+  function toggleFullscreen() {
+    if (isFullscreenActive()) {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) exit.call(document).catch?.(() => {});
+    } else {
+      const el = document.documentElement;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (req) req.call(el).catch?.(() => {});
+    }
+  }
+
+  function runtimeKeyForLang(lang) {
+    return lang === 'python' ? 'python' : 'cpp';
+  }
+
+  function syncIdleRuntimeStatus() {
+    if (state.isRunning) return;
+    const rk = runtimeKeyForLang(state.lang);
+    const rs = runtimeState[rk];
+    const d = t();
+    if (rs === 'loading') {
+      setStatus('loading', rk === 'python' ? d.loadingPython : d.loadingCpp);
+    } else if (rs === 'ready') {
+      setStatus('ready', d.ready);
+    } else {
+      setStatus('idle', d.ready);
+    }
+  }
+
+  function preloadRuntime(kind) {
+    if (kind === 'python' && !pyWorker && typeof Worker !== 'undefined') {
+      try {
+        runtimeState.python = 'loading';
+        const w = getOrCreateWorker('python');
+        w.postMessage({ type: 'init', sab: sharedBuffer });
+        syncIdleRuntimeStatus();
+      } catch {
+        runtimeState.python = 'idle';
+      }
+    } else if (kind === 'cpp' && !cppWorker && typeof Worker !== 'undefined') {
+      try {
+        runtimeState.cpp = 'loading';
+        const w = getOrCreateWorker('cpp');
+        w.postMessage({ type: 'init', sab: sharedBuffer });
+        syncIdleRuntimeStatus();
+      } catch {
+        runtimeState.cpp = 'idle';
+      }
+    }
   }
 
   function renderHelpPopover() {
@@ -973,6 +1044,8 @@ int main() {
     updateStdinMeta();
     updatePs1Path();
     openFileInEditor(w.activeFile || LANG_META[lang].file);
+    preloadRuntime(runtimeKeyForLang(lang));
+    syncIdleRuntimeStatus();
   }
 
   function applyMode(mode) {
@@ -1343,17 +1416,35 @@ int main() {
     worker.onmessage = (event) => {
       const msg = event.data || {};
       switch (msg.type) {
-        case 'status':
-          if (state.isRunning) {
-            const d = t();
-            let label = d.running;
-            if (msg.textKey === 'loadingPython') label = d.loadingPython;
-            else if (msg.textKey === 'loadingCpp') label = d.loadingCpp;
-            else if (msg.textKey === 'loadingPackages') label = d.loadingPackages(msg.packages || '');
-            else if (msg.text) label = msg.text;
+        case 'status': {
+          const d = t();
+          let label = d.running;
+          if (msg.textKey === 'loadingPython') {
+            runtimeState.python = 'loading';
+            label = d.loadingPython;
+          } else if (msg.textKey === 'loadingCpp') {
+            runtimeState.cpp = 'loading';
+            label = d.loadingCpp;
+          } else if (msg.textKey === 'loadingPackages') {
+            label = d.loadingPackages(msg.packages || '');
+          } else if (msg.text) {
+            label = msg.text;
+          }
+
+          if (state.isRunning && activeWorkerLang === workerKind) {
             setStatus(msg.state || 'running', label);
+          } else if (!state.isRunning && runtimeKeyForLang(state.lang) === workerKind) {
+            setStatus(msg.state || 'loading', label);
           }
           break;
+        }
+        case 'ready': {
+          runtimeState[workerKind] = 'ready';
+          if (!state.isRunning && runtimeKeyForLang(state.lang) === workerKind) {
+            setStatus('ready', t().ready);
+          }
+          break;
+        }
         case 'sys':
           if (state.isRunning) appendConsoleSystem(msg.text);
           break;
@@ -1424,12 +1515,15 @@ int main() {
     }
     pendingCompiles.clear();
 
+    const terminatedKind = activeWorkerLang;
     if (activeWorkerLang === 'python' && pyWorker) {
       pyWorker.terminate();
       pyWorker = null;
+      runtimeState.python = 'idle';
     } else if (activeWorkerLang === 'cpp' && cppWorker) {
       cppWorker.terminate();
       cppWorker = null;
+      runtimeState.cpp = 'idle';
     }
 
     activeWorkerLang = null;
@@ -1437,6 +1531,9 @@ int main() {
     setRunningUI(false);
     setStatus('idle', t().stopped);
     if (showMessage) appendConsoleSystem(t().stoppedMsg);
+    if (terminatedKind) {
+      setTimeout(() => preloadRuntime(terminatedKind), 150);
+    }
   }
 
   // ---------------- SKULPT FALLBACK ----------------
@@ -2505,6 +2602,16 @@ int main() {
     applyTheme(state.theme === 'dark' ? 'light' : 'dark');
   });
 
+  fullscreenBtn.addEventListener('click', toggleFullscreen);
+  document.addEventListener('fullscreenchange', () => {
+    updateFullscreenUI();
+    requestAnimationFrame(() => editor.refresh());
+  });
+  document.addEventListener('webkitfullscreenchange', () => {
+    updateFullscreenUI();
+    requestAnimationFrame(() => editor.refresh());
+  });
+
   runBtn.addEventListener('click', toggleRunOrStop);
 
   closeStdinBtn.addEventListener('click', () => applyMode('interactive'));
@@ -2663,16 +2770,8 @@ int main() {
   setupMainSplitter();
   setupStdinSplitter();
 
-  if (hasSAB) {
-    setTimeout(() => {
-      if (!cppWorker) {
-        try {
-          const w = getOrCreateWorker('cpp');
-          w.postMessage({ type: 'init', sab: sharedBuffer });
-        } catch {
-          // ignore
-        }
-      }
-    }, 600);
-  }
+  // Eagerly preload core Python & C/C++ runtimes immediately on page open
+  // so the first Run is fast (extra packages like numpy/requests still load on demand).
+  preloadRuntime(runtimeKeyForLang(state.lang));
+  preloadRuntime(state.lang === 'python' ? 'cpp' : 'python');
 })();
