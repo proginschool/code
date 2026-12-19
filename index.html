@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="uk" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ProgInSchool code</title>
+  <script src="./coi-serviceworker.js"></script>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet"
+    crossorigin="anonymous"
+  />
+
+  <!-- CodeMirror 5 -->
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/codemirror@5.65.18/lib/codemirror.min.css"
+    crossorigin="anonymous"
+  />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Minimal Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand" title="ProgInSchool code">
+          <img src="./assets/logo-light.png" alt="ProgInSchool" class="brand-logo brand-logo-light" />
+          <img src="./assets/logo-dark.png" alt="ProgInSchool" class="brand-logo brand-logo-dark" />
+          <sub class="brand-code-sub">code</sub>
+        </div>
+
+        <div class="divider-v" aria-hidden="true"></div>
+
+        <!-- Programming Language Dropdown -->
+        <div class="dropdown" id="langDropdown">
+          <button
+            type="button"
+            class="dropdown-trigger lang-trigger"
+            id="langTrigger"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            aria-label="Programming language"
+          >
+            <span class="lang-icon" id="langTriggerIcon" aria-hidden="true"></span>
+            <span class="dropdown-label" id="langTriggerLabel">Python</span>
+            <svg class="dropdown-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+
+          <ul class="dropdown-menu" id="langMenu" role="listbox" hidden>
+            <li role="option" data-lang="python" class="dropdown-option active" aria-selected="true" tabindex="0">
+              <span class="lang-icon" data-icon="python" aria-hidden="true"></span>
+              <span class="opt-name">Python</span>
+              <span class="opt-meta">.py</span>
+            </li>
+            <li role="option" data-lang="cpp" class="dropdown-option" aria-selected="false" tabindex="0">
+              <span class="lang-icon" data-icon="cpp" aria-hidden="true"></span>
+              <span class="opt-name">C++</span>
+              <span class="opt-meta">.cpp</span>
+            </li>
+            <li role="option" data-lang="c" class="dropdown-option" aria-selected="false" tabindex="0">
+              <span class="lang-icon" data-icon="c" aria-hidden="true"></span>
+              <span class="opt-name">C</span>
+              <span class="opt-meta">.c</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <button type="button" id="runBtn" class="btn-run">
+          <svg class="icon-play" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <polygon points="6 4 20 12 6 20 6 4"></polygon>
+          </svg>
+          <svg class="icon-stop" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="5" y="5" width="14" height="14" rx="2"></rect>
+          </svg>
+          <span class="run-label" id="runLabel">Запустити</span>
+        </button>
+      </div>
+
+      <div class="topbar-right">
+        <!-- Layout Switcher -->
+        <div class="layout-group" role="group" id="layoutSwitch">
+          <button type="button" class="icon-btn" data-layout="side-right">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+              <line x1="13" y1="4" x2="13" y2="20"></line>
+              <line x1="16" y1="9" x2="18.5" y2="9"></line>
+              <line x1="16" y1="13" x2="18.5" y2="13"></line>
+            </svg>
+          </button>
+          <button type="button" class="icon-btn active" data-layout="stack-bottom">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+              <line x1="3" y1="13.5" x2="21" y2="13.5"></line>
+              <line x1="7" y1="16.8" x2="11" y2="16.8"></line>
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" data-layout="side-left">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+              <line x1="11" y1="4" x2="11" y2="20"></line>
+              <line x1="5.5" y1="9" x2="8" y2="9"></line>
+              <line x1="5.5" y1="13" x2="8" y2="13"></line>
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" data-layout="stack-top">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+              <line x1="3" y1="10.5" x2="21" y2="10.5"></line>
+              <line x1="7" y1="7.2" x2="11" y2="7.2"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div class="divider-v" aria-hidden="true"></div>
+
+        <!-- Interface Language Dropdown with Flags -->
+        <div class="dropdown dropdown-right" id="localeDropdown">
+          <button
+            type="button"
+            class="dropdown-trigger locale-trigger"
+            id="localeTrigger"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            aria-label="Interface language"
+          >
+            <span class="flag-icon" id="localeTriggerFlag" aria-hidden="true"></span>
+            <span class="dropdown-label" id="localeTriggerLabel">ua</span>
+            <svg class="dropdown-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+
+          <ul class="dropdown-menu dropdown-menu-right locale-menu" id="localeMenu" role="listbox" hidden>
+            <li role="option" data-locale="uk" class="dropdown-option active" aria-selected="true" tabindex="0">
+              <span class="flag-icon" data-flag="uk" aria-hidden="true"></span>
+              <span class="opt-name" id="localeOptUk">Українська</span>
+            </li>
+            <li role="option" data-locale="en" class="dropdown-option" aria-selected="false" tabindex="0">
+              <span class="flag-icon" data-flag="en" aria-hidden="true"></span>
+              <span class="opt-name" id="localeOptEn">Англійська</span>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Theme Toggle -->
+        <button type="button" id="themeBtn" class="icon-btn theme-btn" aria-label="Toggle theme">
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2"></path>
+            <path d="M12 20v2"></path>
+            <path d="m4.93 4.93 1.41 1.41"></path>
+            <path d="m17.66 17.66 1.41 1.41"></path>
+            <path d="M2 12h2"></path>
+            <path d="M20 12h2"></path>
+            <path d="m6.34 17.66-1.41 1.41"></path>
+            <path d="m19.07 4.93-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace" id="workspace" data-layout="stack-bottom">
+      <!-- Editor Panel -->
+      <section class="pane pane-editor" id="editorPane">
+        <div class="pane-header">
+          <div class="pane-title-wrap">
+            <!-- Per-Project File Switcher -->
+            <div class="dropdown" id="fileDropdown">
+              <button
+                type="button"
+                class="file-trigger"
+                id="fileTrigger"
+                aria-haspopup="menu"
+                aria-expanded="false"
+              >
+                <svg class="file-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                </svg>
+                <span class="mono-title" id="fileLabel">main.py</span>
+                <svg class="dropdown-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+
+              <div class="dropdown-menu file-menu" id="fileMenu" hidden>
+                <div class="file-menu-list" id="fileMenuList"></div>
+                <div class="file-menu-divider"></div>
+                <div class="file-menu-actions">
+                  <button type="button" class="file-action-btn" id="newFileBtn">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="12" y1="5" x2="12" y2="19"></line>
+                      <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                    <span id="newFileLabel">Новий файл</span>
+                  </button>
+                  <button type="button" class="file-action-btn" id="uploadFileBtn">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                      <polyline points="17 8 12 3 7 8"></polyline>
+                      <line x1="12" y1="3" x2="12" y2="15"></line>
+                    </svg>
+                    <span id="uploadFileLabel">Завантажити</span>
+                  </button>
+                </div>
+                <div class="file-menu-actions file-menu-actions-full">
+                  <button type="button" class="file-action-btn" id="menuDownloadProjectBtn">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                      <polyline points="15 13 12 16 9 13"></polyline>
+                      <line x1="12" y1="10" x2="12" y2="16"></line>
+                    </svg>
+                    <span id="menuDownloadProjectLabel">Завантажити проєкт (.zip)</span>
+                  </button>
+                </div>
+              </div>
+              <input type="file" id="fileUploadInput" hidden multiple />
+            </div>
+          </div>
+
+          <div class="pane-actions">
+            <button type="button" class="mini-btn" id="resetCodeBtn">Приклад</button>
+            <button type="button" class="mini-btn" id="clearCodeBtn">Очистити</button>
+            <button type="button" class="mini-icon-btn" id="copyCodeBtn" aria-label="Copy code">
+              <svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+              <svg class="icon-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </button>
+            <button type="button" class="mini-icon-btn" id="downloadCodeBtn" aria-label="Download file">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+            </button>
+            <button type="button" class="mini-icon-btn" id="downloadProjectBtn" aria-label="Download project">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                <polyline points="15 13 12 16 9 13"></polyline>
+                <line x1="12" y1="10" x2="12" y2="16"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="editor-host" id="editorHost"></div>
+
+        <!-- Editor Footer Bar (Cursor + Zoom) -->
+        <div class="pane-footer editor-footer">
+          <div class="footer-left">
+            <span class="footer-item" id="cursorPosLabel">Ln 1, Col 1</span>
+            <span class="footer-sep" aria-hidden="true">·</span>
+            <span class="footer-item" id="editorLangMeta">Python</span>
+          </div>
+          <div class="footer-right">
+            <div class="zoom-controls" role="group" aria-label="Editor zoom">
+              <button type="button" class="zoom-btn" id="zoomOutBtn" aria-label="Zoom out">−</button>
+              <button type="button" class="zoom-val" id="zoomResetBtn">100%</button>
+              <button type="button" class="zoom-btn" id="zoomInBtn" aria-label="Zoom in">+</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Main Splitter -->
+      <div class="splitter" id="mainSplitter" role="separator" tabindex="0"></div>
+
+      <!-- I/O Area (Input Data + Terminal) -->
+      <section class="io-area" id="ioArea">
+        <!-- Input Data Block (backed by input.txt) -->
+        <div class="pane pane-stdin" id="stdinPane" hidden>
+          <div class="pane-header">
+            <div class="pane-title-wrap">
+              <span class="pane-title" id="stdinPaneTitle">Вхідні дані</span>
+              <span class="pane-file-hint">(input.txt)</span>
+              <span class="pane-meta" id="stdinLinesMeta">0</span>
+
+              <div class="help-wrap" id="stdinHelpWrap">
+                <button
+                  type="button"
+                  class="help-btn"
+                  id="stdinHelpBtn"
+                  aria-haspopup="dialog"
+                  aria-expanded="false"
+                  aria-label="Input data help"
+                >?</button>
+                <div class="help-popover help-popover-sm" id="stdinHelpPopover" role="dialog" hidden>
+                  <div class="help-popover-header">
+                    <span class="help-popover-title" id="stdinHelpTitle">Як працюють вхідні дані</span>
+                    <button type="button" class="mini-icon-btn" id="closeStdinHelpBtn" aria-label="Close help">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                      </svg>
+                    </button>
+                  </div>
+                  <div class="help-popover-body" id="stdinHelpBody"></div>
+                </div>
+              </div>
+            </div>
+            <div class="pane-actions">
+              <button type="button" class="mini-btn" id="clearStdinBtn">Очистити</button>
+              <button type="button" class="mini-icon-btn" id="closeStdinBtn" aria-label="Close">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <textarea
+            id="stdinInput"
+            class="stdin-textarea"
+            spellcheck="false"
+            aria-label="Вхідні дані (input.txt)"
+          ></textarea>
+        </div>
+
+        <!-- Secondary Splitter -->
+        <div class="splitter splitter-sub" id="stdinSplitter" role="separator" hidden></div>
+
+        <!-- Hardcore Terminal Panel -->
+        <div class="pane pane-console" id="consolePane">
+          <div class="pane-header">
+            <div class="pane-title-wrap">
+              <span class="pane-title" id="consolePaneTitle">Термінал</span>
+
+              <!-- Expanded Help Popover Trigger -->
+              <div class="help-wrap" id="helpWrap">
+                <button
+                  type="button"
+                  class="help-btn"
+                  id="helpBtn"
+                  aria-haspopup="dialog"
+                  aria-expanded="false"
+                  aria-label="Help"
+                >?</button>
+                <div class="help-popover" id="helpPopover" role="dialog" hidden>
+                  <div class="help-popover-header">
+                    <span class="help-popover-title" id="helpPopoverTitle">Довідка терміналу</span>
+                    <button type="button" class="mini-icon-btn" id="closeHelpBtn" aria-label="Close help">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                      </svg>
+                    </button>
+                  </div>
+                  <div class="help-popover-body" id="helpPopoverBody"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="pane-actions">
+              <!-- Input Mode Switch -->
+              <div class="mode-switch" role="group" id="modeSwitch">
+                <button type="button" class="mode-btn active" data-mode="interactive" id="modeInteractiveBtn">
+                  Інтерактивний
+                </button>
+                <button type="button" class="mode-btn" data-mode="stdin" id="modeStdinBtn">
+                  Вхідні дані
+                </button>
+              </div>
+
+              <button type="button" class="mini-btn" id="clearConsoleBtn">Очистити</button>
+            </div>
+          </div>
+
+          <div class="console-body" id="consoleBody" tabindex="0" aria-live="polite">
+            <div class="console-output" id="consoleOutput"></div>
+
+            <!-- Clean Root Shell Prompt -->
+            <div class="shell-prompt-row" id="shellPromptRow">
+              <span class="shell-ps1" id="shellPs1" aria-hidden="true">
+                <span class="ps1-user">root@proginschool</span><span class="ps1-sep">:</span><span class="ps1-path" id="ps1Path">~/code</span><span class="ps1-dollar">#</span>
+              </span>
+              <input
+                type="text"
+                id="terminalCmdInput"
+                class="shell-input"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                spellcheck="false"
+                aria-label="Terminal command"
+              />
+            </div>
+          </div>
+
+          <!-- Terminal Footer Bar (Status + CPU Time + Peak Memory + Terminal Zoom) -->
+          <div class="pane-footer terminal-footer">
+            <div class="footer-left">
+              <span class="status-inline" id="statusPill" data-state="idle">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="statusText">Готово</span>
+              </span>
+            </div>
+            <div class="footer-right metrics-group">
+              <span class="metric-item" id="metricTimeWrap">
+                <span class="metric-label" id="metricTimeLabel">Час</span>
+                <span class="metric-val" id="metricTimeVal">—</span>
+              </span>
+              <span class="footer-sep" aria-hidden="true">·</span>
+              <span class="metric-item" id="metricMemWrap">
+                <span class="metric-label" id="metricMemLabel">Пам'ять</span>
+                <span class="metric-val" id="metricMemVal">—</span>
+              </span>
+              <span class="footer-sep" aria-hidden="true">·</span>
+              <div class="zoom-controls" role="group" aria-label="Terminal zoom">
+                <button type="button" class="zoom-btn" id="termZoomOutBtn" aria-label="Terminal zoom out">−</button>
+                <button type="button" class="zoom-val" id="termZoomResetBtn">100%</button>
+                <button type="button" class="zoom-btn" id="termZoomInBtn" aria-label="Terminal zoom in">+</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Download Project (.zip) Modal -->
+  <div class="modal-backdrop" id="projectModal" role="dialog" aria-modal="true" aria-labelledby="projectModalTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <span class="modal-title" id="projectModalTitle">Завантажити проєкт</span>
+        <button type="button" class="mini-icon-btn" id="closeProjectModalBtn" aria-label="Close">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form class="modal-body" id="projectModalForm">
+        <label class="modal-label" for="projectNameInput" id="projectNameLabel">Назва проєкту</label>
+        <div class="modal-input-row">
+          <input
+            type="text"
+            id="projectNameInput"
+            class="modal-input"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="64"
+            required
+          />
+          <span class="modal-input-ext">.zip</span>
+        </div>
+
+        <div class="modal-files-wrap">
+          <div class="modal-files-heading" id="projectFilesHeading">Файли в архіві:</div>
+          <ul class="modal-files-list" id="projectFilesList"></ul>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="cancelProjectModalBtn">Скасувати</button>
+          <button type="submit" class="btn-primary" id="confirmProjectDownloadBtn">Завантажити .zip</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CodeMirror 5 Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.18/lib/codemirror.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.18/mode/python/python.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.18/mode/clike/clike.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.18/addon/edit/matchbrackets.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.18/addon/edit/closebrackets.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.18/addon/selection/active-line.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.18/addon/comment/comment.min.js" crossorigin="anonymous"></script>
+
+  <script src="./app.js"></script>
+</body>
+</html>

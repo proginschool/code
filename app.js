@@ -1,0 +1,2678 @@
+/* ============================================================
+   ProgInSchool code — Minimalist Hardcore IDE Controller (v4)
+   - Per-language isolated workspaces (Python / C++ / C)
+   - Consistent simple starter template (2 numbers -> sum)
+   - Seamless inline terminal stdin (no separate input box/badge)
+   - Editor zoom + Terminal zoom + CPU time & peak memory metrics
+   - Expanded structured terminal help popover (UA / EN)
+   ============================================================ */
+
+(() => {
+  'use strict';
+
+  const STORAGE_PREFIX = 'proginschool_ide_v4_';
+
+  const FLAGS = {
+    uk: `<svg width="18" height="13" viewBox="0 0 18 13" xmlns="http://www.w3.org/2000/svg">
+      <rect width="18" height="6.5" fill="#0057B7"/>
+      <rect y="6.5" width="18" height="6.5" fill="#FFD700"/>
+    </svg>`,
+    en: `<svg width="18" height="13" viewBox="0 0 60 36" xmlns="http://www.w3.org/2000/svg">
+      <rect width="60" height="36" fill="#012169"/>
+      <path d="M0,0 L60,36 M60,0 L0,36" stroke="#fff" stroke-width="6"/>
+      <path d="M0,0 L60,36 M60,0 L0,36" stroke="#C8102E" stroke-width="3"/>
+      <path d="M30,0 V36 M0,18 H60" stroke="#fff" stroke-width="10"/>
+      <path d="M30,0 V36 M0,18 H60" stroke="#C8102E" stroke-width="6"/>
+    </svg>`,
+  };
+
+  const LANG_META = {
+    python: {
+      name: 'Python',
+      file: 'main.py',
+      cmMode: 'python',
+      iconSvg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+        <path d="M11.9 2C7.4 2 7.8 4 7.8 4v2.1h4.3v.7H6.1S3 6.4 3 11s2.7 4.4 2.7 4.4h1.6v-2.1s-.1-2.7 2.6-2.7h4.5s2.5 0 2.5-2.4V4.4S17.3 2 11.9 2Zm-2.1 1.4a.85.85 0 1 1 0 1.7.85.85 0 0 1 0-1.7Z" fill="#3776AB"/>
+        <path d="M12.1 22c4.5 0 4.1-2 4.1-2v-2.1h-4.3v-.7h6s3.1.4 3.1-4.2-2.7-4.4-2.7-4.4h-1.6v2.1s.1 2.7-2.6 2.7H9.6s-2.5 0-2.5 2.4v3.8S6.7 22 12.1 22Zm2.1-1.4a.85.85 0 1 1 0-1.7.85.85 0 0 1 0-1.7Z" fill="#FFD43B"/>
+      </svg>`,
+    },
+    cpp: {
+      name: 'C++',
+      file: 'main.cpp',
+      cmMode: 'text/x-c++src',
+      iconSvg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+        <path d="M12 2 3.5 6.9v10.2L12 22l8.5-4.9V6.9L12 2Z" fill="#00599C"/>
+        <path d="M12 7a5 5 0 1 0 4.3 7.5l-2.1-1.2a2.6 2.6 0 1 1 0-2.6l2.1-1.2A5 5 0 0 0 12 7Z" fill="#fff"/>
+        <path d="M16.5 11.3h1v-1h.8v1h1v.8h-1v1h-.8v-1h-1v-.8Zm3.1 0h.9v-1h.8v1h.9v.8h-.9v1h-.8v-1h-.9v-.8Z" fill="#fff"/>
+      </svg>`,
+    },
+    c: {
+      name: 'C',
+      file: 'main.c',
+      cmMode: 'text/x-csrc',
+      iconSvg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+        <path d="M12 2 3.5 6.9v10.2L12 22l8.5-4.9V6.9L12 2Z" fill="#5C6BC0"/>
+        <path d="M12 7a5 5 0 1 0 4.3 7.5l-2.1-1.2a2.6 2.6 0 1 1 0-2.6l2.1-1.2A5 5 0 0 0 12 7Z" fill="#fff"/>
+      </svg>`,
+    },
+  };
+
+  // Consistent simple template across all 3 languages: read 2 numbers, print sum
+  const TEMPLATES = {
+    python: `a = int(input("a = "))
+b = int(input("b = "))
+print(a + b)
+`,
+    cpp: `#include <iostream>
+using namespace std;
+
+int main() {
+    int a, b;
+    cout << "a = ";
+    cin >> a;
+    cout << "b = ";
+    cin >> b;
+    cout << a + b << endl;
+    return 0;
+}
+`,
+    c: `#include <stdio.h>
+
+int main() {
+    int a, b;
+    printf("a = ");
+    scanf("%d", &a);
+    printf("b = ");
+    scanf("%d", &b);
+    printf("%d\\n", a + b);
+    return 0;
+}
+`,
+  };
+
+  const DEFAULT_INPUT_TXT = `15\n27`;
+
+  // ---------------- I18N (UA / EN) ----------------
+  const I18N = {
+    uk: {
+      localeCode: 'ua',
+      localeOptUk: 'Українська',
+      localeOptEn: 'Англійська',
+      run: 'Запустити',
+      stop: 'Зупинити',
+      runTitle: 'Запустити код (Ctrl+Enter)',
+      stopTitle: 'Зупинити виконання',
+      stdinPaneTitle: 'Вхідні дані',
+      stdinHelpTitle: 'Як працюють вхідні дані',
+      stdinHelpHtml:
+        '<p class="help-prose">Дані з цього блоку <strong>автоматично</strong> передаються у стандартні функції введення (<code>input()</code>, <code>cin</code>, <code>scanf()</code>) — відкривати файл у коді не потрібно.</p>' +
+        '<p class="help-prose">Вміст зберігається у файлі <code>input.txt</code>, тому за потреби до нього також можна звертатися в терміналі (наприклад, <code>&lt; input.txt</code>).</p>',
+      consoleTitle: 'Термінал',
+      modeInteractive: 'Інтерактивний',
+      modeInteractiveTitle: 'Вводити дані прямо в терміналі під час виконання',
+      modeStdin: 'Вхідні дані',
+      modeStdinTitle: 'Відкрити блок вхідних даних (input.txt) для тестування',
+      sample: 'Приклад',
+      sampleTitle: 'Повернути базовий приклад (сума двох чисел)',
+      clearCode: 'Очистити',
+      clearCodeTitle: 'Очистити редактор',
+      copy: 'Копіювати',
+      copied: 'Скопійовано',
+      copyTitle: 'Копіювати код у буфер обміну',
+      downloadFileTitle: 'Завантажити поточний файл',
+      downloadProjectTitle: 'Завантажити проєкт архівом (.zip)',
+      menuDownloadProject: 'Завантажити проєкт (.zip)',
+      projectModalTitle: 'Завантажити проєкт',
+      projectNameLabel: 'Назва проєкту (теки в архіві)',
+      projectFilesHeading: 'Файли, що увійдуть в архів:',
+      cancel: 'Скасувати',
+      confirmDownloadZip: 'Завантажити .zip',
+      clear: 'Очистити',
+      close: 'Згорнути',
+      newFile: 'Новий файл',
+      uploadFile: 'Завантажити',
+      newFilePrompt: 'Шлях до нового файлу (напр. data/test.txt або helper.py):',
+      ready: 'Готово',
+      running: 'Виконання...',
+      compiling: 'Компіляція...',
+      waitingInput: 'Очікує ввід',
+      stopped: 'Зупинено',
+      error: 'Помилка',
+      exitOk: 'Код 0',
+      exitCode: (c) => `Код ${c}`,
+      loadingPython: 'Завантаження Python...',
+      loadingCpp: 'Завантаження C/C++...',
+      loadingPackages: (pkgs) => `Завантаження: ${pkgs}...`,
+      metricTime: 'Час',
+      metricMem: "Пам'ять",
+      unitSec: 'с',
+      unitMs: 'мс',
+      unitB: 'Б',
+      unitKB: 'КБ',
+      unitMB: 'МБ',
+      themeTitle: 'Змінити тему (світла / темна)',
+      helpTitle: 'Довідка терміналу',
+      helpSections: [
+        {
+          title: 'Запуск і компіляція',
+          items: [
+            ['python main.py [аргументи]', 'Запускає Python-скрипт. Передані аргументи (напр. --name Alex -n 5) доступні через sys.argv та argparse. Підтримуються бібліотеки numpy, pandas, matplotlib.'],
+            ['g++ main.cpp', 'Компілює C++ код і створює виконуваний файл main.out за замовчуванням.'],
+            ['g++ main.cpp -o app', 'Компілює C++ код у виконуваний файл із заданим ім’ям app (прапор -o задає назву вихідного файлу).'],
+            ['gcc main.c -o app', 'Компілює C-програму у виконуваний файл app (без -o створюється main.out).'],
+            ['./main.out  або  ./app', 'Запускає раніше скомпільований виконуваний файл із поточної директорії.'],
+          ],
+        },
+        {
+          title: 'Перенаправлення та ланцюжки команд',
+          items: [
+            ['< input.txt', 'Подає вміст зазначеного файлу на стандартний ввід програми (напр. python main.py < input.txt або ./app < data/test.txt).'],
+            ['echo "10 20" > file.txt', 'Записує текст у файл (створює новий або перезаписує існуючий).'],
+            ['echo "30" >> file.txt', 'Дописує рядок у кінець файлу без видалення попереднього вмісту.'],
+            ['команда1 && команда2', 'Виконує другу команду лише якщо перша завершилась без помилок (напр. g++ main.cpp -o app && ./app).'],
+          ],
+        },
+        {
+          title: 'Робота з файлами та директоріями',
+          items: [
+            ['ls  /  ls -la [папка]', 'Показує список файлів і папок поточного проєкту (ls -la виводить права, власника та розмір у байтах).'],
+            ['pwd', 'Виводить повний шлях до поточної робочої директорії (/root/code).'],
+            ['cd <папка>  /  cd ..', 'Переходить у вказану директорію або на рівень вище (cd без аргументів повертає в ~/code).'],
+            ['mkdir <папка>', 'Створює нову директорію (підтримує вкладені шляхи, напр. mkdir data/tests).'],
+            ['touch <файл>', 'Створює новий порожній файл у локальному сховищі проєкту.'],
+            ['cat <файл>', 'Виводить текстовий вміст файлу прямо в термінал.'],
+            ['cp <звідки> <куди>  /  mv <звідки> <куди>', 'Копіює або переміщує (перейменовує) файл у межах проєкту.'],
+            ['rm <файл>  /  rm -r <папка>', 'Видаляє файл або скомпільований бінарник (-r видаляє директорію разом із вмістом).'],
+            ['edit <файл>', 'Відкриває зазначений файл (або створює новий) безпосередньо в редакторі коду.'],
+          ],
+        },
+        {
+          title: 'Керування та гарячі клавіші',
+          items: [
+            ['Ctrl+Enter', 'Швидкий запуск поточного файлу (еквівалент кнопки «Запустити»).'],
+            ['Ctrl+C', 'Негайно зупиняє виконання програми (зокрема нескінченні цикли).'],
+            ['Ctrl+D', 'Надсилає сигнал кінця вводу (EOF) під час інтерактивного вводу даних.'],
+            ['clear  або  Ctrl+L', 'Очищає екран термінала.'],
+            ['Tab  /  ↑ ↓', 'Автодоповнення команд і назв файлів / навігація історією введених команд.'],
+          ],
+        },
+      ],
+      layoutTitles: {
+        'side-right': 'Код ліворуч · Термінал праворуч',
+        'stack-bottom': 'Код згори · Термінал знизу',
+        'side-left': 'Термінал ліворуч · Код праворуч',
+        'stack-top': 'Термінал згори · Код знизу',
+      },
+      splitterTitle: 'Перетягніть для зміни розміру (подвійний клік — скинути)',
+      zoomResetTitle: 'Скинути масштаб (100%)',
+      lines: (n) => {
+        const m10 = n % 10;
+        const m100 = n % 100;
+        if (m10 === 1 && m100 !== 11) return `${n} рядок`;
+        if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return `${n} рядки`;
+        return `${n} рядків`;
+      },
+      stoppedMsg: '^C',
+      compiledOk: (bin, ms) => `[ok] Compiled -> ./${bin} (${ms} ms)`,
+      needHttpCpp: 'Interactive C/C++ requires HTTPS (GitHub Pages) or http://localhost. Use `< input.txt` or Input mode.',
+      downloadPng: 'Завантажити PNG',
+      fileTypeText: 'Текст',
+    },
+    en: {
+      localeCode: 'eng',
+      localeOptUk: 'Ukrainian',
+      localeOptEn: 'English',
+      run: 'Run',
+      stop: 'Stop',
+      runTitle: 'Run code (Ctrl+Enter)',
+      stopTitle: 'Stop execution',
+      stdinPaneTitle: 'Input data',
+      stdinHelpTitle: 'How input data works',
+      stdinHelpHtml:
+        '<p class="help-prose">Data entered here is <strong>automatically</strong> fed into standard input functions (<code>input()</code>, <code>cin</code>, <code>scanf()</code>) — you do not need to open a file in your code.</p>' +
+        '<p class="help-prose">The content is saved in <code>input.txt</code>, so you can also reference it directly in the terminal (e.g. <code>&lt; input.txt</code>).</p>',
+      consoleTitle: 'Terminal',
+      modeInteractive: 'Interactive',
+      modeInteractiveTitle: 'Type input directly inside the terminal during execution',
+      modeStdin: 'Input data',
+      modeStdinTitle: 'Open input data panel (input.txt) for test runs',
+      sample: 'Sample',
+      sampleTitle: 'Restore basic sample (sum of two numbers)',
+      clearCode: 'Clear',
+      clearCodeTitle: 'Clear editor content',
+      copy: 'Copy',
+      copied: 'Copied',
+      copyTitle: 'Copy code to clipboard',
+      downloadFileTitle: 'Download current file',
+      downloadProjectTitle: 'Download project as archive (.zip)',
+      menuDownloadProject: 'Download project (.zip)',
+      projectModalTitle: 'Download project',
+      projectNameLabel: 'Project name (archive folder)',
+      projectFilesHeading: 'Files included in archive:',
+      cancel: 'Cancel',
+      confirmDownloadZip: 'Download .zip',
+      clear: 'Clear',
+      close: 'Collapse',
+      newFile: 'New file',
+      uploadFile: 'Upload',
+      newFilePrompt: 'New file path (e.g. data/test.txt or helper.py):',
+      ready: 'Ready',
+      running: 'Running...',
+      compiling: 'Compiling...',
+      waitingInput: 'Waiting input',
+      stopped: 'Stopped',
+      error: 'Error',
+      exitOk: 'Exit 0',
+      exitCode: (c) => `Exit ${c}`,
+      loadingPython: 'Loading Python...',
+      loadingCpp: 'Loading C/C++...',
+      loadingPackages: (pkgs) => `Loading: ${pkgs}...`,
+      metricTime: 'Time',
+      metricMem: 'Memory',
+      unitSec: 's',
+      unitMs: 'ms',
+      unitB: 'B',
+      unitKB: 'KB',
+      unitMB: 'MB',
+      themeTitle: 'Toggle theme (Light / Dark)',
+      helpTitle: 'Terminal Reference',
+      helpSections: [
+        {
+          title: 'Run & Compile',
+          items: [
+            ['python main.py [args]', 'Runs a Python script. CLI flags/arguments (e.g. --name Alex -n 5) are passed into sys.argv and argparse. Supports numpy, pandas, matplotlib.'],
+            ['g++ main.cpp', 'Compiles C++ code into the default executable named main.out.'],
+            ['g++ main.cpp -o app', 'Compiles C++ code into an executable named app (-o specifies output binary name).'],
+            ['gcc main.c -o app', 'Compiles C code into an executable named app (defaults to main.out without -o).'],
+            ['./main.out  or  ./app', 'Executes a compiled binary from the current working directory.'],
+          ],
+        },
+        {
+          title: 'Redirection & Chaining',
+          items: [
+            ['< input.txt', 'Feeds file contents to standard input (e.g. python main.py < input.txt or ./app < data/test.txt).'],
+            ['echo "10 20" > file.txt', 'Writes text to a file (creates a new file or overwrites existing content).'],
+            ['echo "30" >> file.txt', 'Appends a line to the end of a file without erasing existing content.'],
+            ['cmd1 && cmd2', 'Runs cmd2 only if cmd1 exited with status 0 (e.g. g++ main.cpp -o app && ./app).'],
+          ],
+        },
+        {
+          title: 'Files & Directories',
+          items: [
+            ['ls  /  ls -la [dir]', 'Lists files and folders in the current project (ls -la prints permissions, owner, and byte sizes).'],
+            ['pwd', 'Prints the full path of the current working directory (/root/code).'],
+            ['cd <dir>  /  cd ..', 'Changes into a subdirectory or moves up one level (cd with no args returns to ~/code).'],
+            ['mkdir <dir>', 'Creates a new directory (supports nested paths like mkdir data/tests).'],
+            ['touch <file>', 'Creates a new empty file stored in browser cache.'],
+            ['cat <file>', 'Prints the contents of a text file to the terminal.'],
+            ['cp <src> <dst>  /  mv <src> <dst>', 'Copies or moves/renames a file inside the current project.'],
+            ['rm <file>  /  rm -r <dir>', 'Deletes a file or compiled binary (-r removes a directory recursively).'],
+            ['edit <file>', 'Opens an existing file (or creates a new one) directly in the code editor.'],
+          ],
+        },
+        {
+          title: 'Controls & Shortcuts',
+          items: [
+            ['Ctrl+Enter', 'Quickly compiles and runs the current file (same as the Run button).'],
+            ['Ctrl+C', 'Immediately terminates a running program (including infinite loops).'],
+            ['Ctrl+D', 'Sends end-of-file (EOF) during interactive terminal input.'],
+            ['clear  or  Ctrl+L', 'Clears the terminal screen.'],
+            ['Tab  /  ↑ ↓', 'Autocompletes commands and filenames / browses command history.'],
+          ],
+        },
+      ],
+      layoutTitles: {
+        'side-right': 'Editor Left · Terminal Right',
+        'stack-bottom': 'Editor Top · Terminal Bottom',
+        'side-left': 'Terminal Left · Editor Right',
+        'stack-top': 'Terminal Top · Editor Bottom',
+      },
+      splitterTitle: 'Drag to resize (double-click to reset)',
+      zoomResetTitle: 'Reset zoom (100%)',
+      lines: (n) => (n === 1 ? '1 line' : `${n} lines`),
+      stoppedMsg: '^C',
+      compiledOk: (bin, ms) => `[ok] Compiled -> ./${bin} (${ms} ms)`,
+      needHttpCpp: 'Interactive C/C++ requires HTTPS (GitHub Pages) or http://localhost. Use `< input.txt` or Input data mode.',
+      downloadPng: 'Download PNG',
+      fileTypeText: 'Text',
+    },
+  };
+
+  // ---------------- DOM REFERENCES ----------------
+  const htmlEl = document.documentElement;
+  const workspaceEl = document.getElementById('workspace');
+  const ioAreaEl = document.getElementById('ioArea');
+  const editorHostEl = document.getElementById('editorHost');
+  const mainSplitterEl = document.getElementById('mainSplitter');
+  const stdinSplitterEl = document.getElementById('stdinSplitter');
+  const stdinPaneEl = document.getElementById('stdinPane');
+  const stdinPaneTitleEl = document.getElementById('stdinPaneTitle');
+  const stdinHelpWrapEl = document.getElementById('stdinHelpWrap');
+  const stdinHelpBtn = document.getElementById('stdinHelpBtn');
+  const stdinHelpPopoverEl = document.getElementById('stdinHelpPopover');
+  const stdinHelpTitleEl = document.getElementById('stdinHelpTitle');
+  const stdinHelpBodyEl = document.getElementById('stdinHelpBody');
+  const closeStdinHelpBtn = document.getElementById('closeStdinHelpBtn');
+  const stdinInputEl = document.getElementById('stdinInput');
+  const stdinLinesMetaEl = document.getElementById('stdinLinesMeta');
+  const clearStdinBtn = document.getElementById('clearStdinBtn');
+  const closeStdinBtn = document.getElementById('closeStdinBtn');
+
+  const langDropdownEl = document.getElementById('langDropdown');
+  const langTriggerEl = document.getElementById('langTrigger');
+  const langTriggerIconEl = document.getElementById('langTriggerIcon');
+  const langTriggerLabelEl = document.getElementById('langTriggerLabel');
+  const langMenuEl = document.getElementById('langMenu');
+
+  const localeDropdownEl = document.getElementById('localeDropdown');
+  const localeTriggerEl = document.getElementById('localeTrigger');
+  const localeTriggerFlagEl = document.getElementById('localeTriggerFlag');
+  const localeTriggerLabelEl = document.getElementById('localeTriggerLabel');
+  const localeMenuEl = document.getElementById('localeMenu');
+  const localeOptUkEl = document.getElementById('localeOptUk');
+  const localeOptEnEl = document.getElementById('localeOptEn');
+
+  const fileDropdownEl = document.getElementById('fileDropdown');
+  const fileTriggerEl = document.getElementById('fileTrigger');
+  const fileLabelEl = document.getElementById('fileLabel');
+  const fileMenuEl = document.getElementById('fileMenu');
+  const fileMenuListEl = document.getElementById('fileMenuList');
+  const newFileBtn = document.getElementById('newFileBtn');
+  const newFileLabelEl = document.getElementById('newFileLabel');
+  const uploadFileBtn = document.getElementById('uploadFileBtn');
+  const uploadFileLabelEl = document.getElementById('uploadFileLabel');
+  const menuDownloadProjectBtn = document.getElementById('menuDownloadProjectBtn');
+  const menuDownloadProjectLabelEl = document.getElementById('menuDownloadProjectLabel');
+  const fileUploadInputEl = document.getElementById('fileUploadInput');
+
+  const layoutSwitchEl = document.getElementById('layoutSwitch');
+  const modeSwitchEl = document.getElementById('modeSwitch');
+  const modeInteractiveBtn = document.getElementById('modeInteractiveBtn');
+  const modeStdinBtn = document.getElementById('modeStdinBtn');
+
+  const runBtn = document.getElementById('runBtn');
+  const runLabelEl = document.getElementById('runLabel');
+  const themeBtn = document.getElementById('themeBtn');
+  const resetCodeBtn = document.getElementById('resetCodeBtn');
+  const clearCodeBtn = document.getElementById('clearCodeBtn');
+  const copyCodeBtn = document.getElementById('copyCodeBtn');
+  const downloadCodeBtn = document.getElementById('downloadCodeBtn');
+  const downloadProjectBtn = document.getElementById('downloadProjectBtn');
+
+  const projectModalEl = document.getElementById('projectModal');
+  const projectModalTitleEl = document.getElementById('projectModalTitle');
+  const closeProjectModalBtn = document.getElementById('closeProjectModalBtn');
+  const projectModalFormEl = document.getElementById('projectModalForm');
+  const projectNameLabelEl = document.getElementById('projectNameLabel');
+  const projectNameInputEl = document.getElementById('projectNameInput');
+  const projectFilesHeadingEl = document.getElementById('projectFilesHeading');
+  const projectFilesListEl = document.getElementById('projectFilesList');
+  const cancelProjectModalBtn = document.getElementById('cancelProjectModalBtn');
+  const confirmProjectDownloadBtn = document.getElementById('confirmProjectDownloadBtn');
+
+  const cursorPosLabelEl = document.getElementById('cursorPosLabel');
+  const editorLangMetaEl = document.getElementById('editorLangMeta');
+  const zoomOutBtn = document.getElementById('zoomOutBtn');
+  const zoomResetBtn = document.getElementById('zoomResetBtn');
+  const zoomInBtn = document.getElementById('zoomInBtn');
+
+  const termZoomOutBtn = document.getElementById('termZoomOutBtn');
+  const termZoomResetBtn = document.getElementById('termZoomResetBtn');
+  const termZoomInBtn = document.getElementById('termZoomInBtn');
+
+  const consolePaneTitleEl = document.getElementById('consolePaneTitle');
+  const helpWrapEl = document.getElementById('helpWrap');
+  const helpBtn = document.getElementById('helpBtn');
+  const helpPopoverEl = document.getElementById('helpPopover');
+  const helpPopoverTitleEl = document.getElementById('helpPopoverTitle');
+  const helpPopoverBodyEl = document.getElementById('helpPopoverBody');
+  const closeHelpBtn = document.getElementById('closeHelpBtn');
+
+  const statusPillEl = document.getElementById('statusPill');
+  const statusTextEl = document.getElementById('statusText');
+  const metricTimeLabelEl = document.getElementById('metricTimeLabel');
+  const metricTimeValEl = document.getElementById('metricTimeVal');
+  const metricMemLabelEl = document.getElementById('metricMemLabel');
+  const metricMemValEl = document.getElementById('metricMemVal');
+
+  const clearConsoleBtn = document.getElementById('clearConsoleBtn');
+  const consoleBodyEl = document.getElementById('consoleBody');
+  const consoleOutputEl = document.getElementById('consoleOutput');
+  const shellPromptRowEl = document.getElementById('shellPromptRow');
+  const ps1PathEl = document.getElementById('ps1Path');
+  const terminalCmdInputEl = document.getElementById('terminalCmdInput');
+
+  // ---------------- STORAGE & ISOLATED PER-LANGUAGE WORKSPACES ----------------
+  function loadStorage(key, fallback) {
+    try {
+      const val = localStorage.getItem(STORAGE_PREFIX + key);
+      return val !== null ? val : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function saveStorage(key, value) {
+    try {
+      localStorage.setItem(STORAGE_PREFIX + key, String(value));
+    } catch {
+      // ignore quota errors
+    }
+  }
+
+  function createDefaultWorkspace(lang) {
+    const mainFile = LANG_META[lang].file;
+    return {
+      files: {
+        [mainFile]: TEMPLATES[lang],
+        'input.txt': DEFAULT_INPUT_TXT,
+      },
+      dirs: [],
+      activeFile: mainFile,
+      cwd: '',
+      compiledBins: {},
+      inputUsed: false,
+    };
+  }
+
+  function loadWorkspaces() {
+    const out = {};
+    for (const lang of ['python', 'cpp', 'c']) {
+      const mainFile = LANG_META[lang].file;
+      const raw = loadStorage('ws_' + lang, '');
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed.files === 'object') {
+            const files = {
+              [mainFile]: TEMPLATES[lang],
+              'input.txt': DEFAULT_INPUT_TXT,
+              ...parsed.files,
+            };
+            const activeFile = files[parsed.activeFile] !== undefined ? parsed.activeFile : mainFile;
+            out[lang] = {
+              files,
+              dirs: Array.isArray(parsed.dirs) ? parsed.dirs : [],
+              activeFile,
+              cwd: '',
+              compiledBins: {},
+              inputUsed: Boolean(parsed.inputUsed),
+            };
+            continue;
+          }
+        } catch {
+          // fallback
+        }
+      }
+      out[lang] = createDefaultWorkspace(lang);
+    }
+    return out;
+  }
+
+  // ---------------- STATE ----------------
+  const state = {
+    theme: loadStorage('theme', 'light'),
+    locale: loadStorage('locale', 'uk'),
+    lang: loadStorage('lang', 'python'),
+    layout: loadStorage('layout_v5', 'stack-bottom'),
+    mode: loadStorage('mode', 'interactive'),
+    zoom: parseInt(loadStorage('zoom', '100'), 10) || 100,
+    termZoom: parseInt(loadStorage('termZoom', '100'), 10) || 100,
+    splitMain: parseFloat(loadStorage('splitMain', '56')) || 56,
+    splitStdin: parseFloat(loadStorage('splitStdin', '34')) || 34,
+    workspaces: loadWorkspaces(),
+    isRunning: false,
+    waitingInput: false,
+    cmdHistory: [],
+    historyIdx: -1,
+  };
+
+  if (!LANG_META[state.lang]) state.lang = 'python';
+
+  function ws() {
+    return state.workspaces[state.lang];
+  }
+
+  function isProtectedFile(relPath) {
+    return relPath === LANG_META[state.lang].file || relPath === 'input.txt';
+  }
+
+  function persistWorkspace(lang = state.lang) {
+    const w = state.workspaces[lang];
+    try {
+      saveStorage(
+        'ws_' + lang,
+        JSON.stringify({
+          files: w.files,
+          dirs: w.dirs,
+          activeFile: w.activeFile,
+          inputUsed: Boolean(w.inputUsed),
+        })
+      );
+    } catch {
+      // ignore storage quota
+    }
+  }
+
+  function markInputUsed() {
+    const w = ws();
+    if (!w.inputUsed) {
+      w.inputUsed = true;
+      persistWorkspace();
+    }
+  }
+
+  function normalizePath(inputPath, baseDir = ws().cwd) {
+    let raw = (inputPath || '').trim();
+    if (!raw || raw === '~' || raw === '~/code' || raw === '/root/code') return '';
+    if (raw.startsWith('~/code/')) raw = raw.slice(7);
+    else if (raw.startsWith('/root/code/')) raw = raw.slice(11);
+    else if (raw.startsWith('/')) raw = raw.slice(1);
+    else if (baseDir) raw = baseDir + '/' + raw;
+
+    const segs = [];
+    for (const part of raw.split('/')) {
+      if (!part || part === '.') continue;
+      if (part === '..') segs.pop();
+      else segs.push(part);
+    }
+    return segs.join('/');
+  }
+
+  function ensureParentDirs(relPath) {
+    const w = ws();
+    const parts = relPath.split('/');
+    parts.pop();
+    let acc = '';
+    for (const p of parts) {
+      acc = acc ? `${acc}/${p}` : p;
+      if (!w.dirs.includes(acc)) w.dirs.push(acc);
+    }
+  }
+
+  function isDirectory(relPath) {
+    if (relPath === '') return true;
+    return ws().dirs.includes(relPath);
+  }
+
+  function vfsWriteFile(relPath, content) {
+    const w = ws();
+    const clean = normalizePath(relPath, '');
+    if (!clean) return;
+    ensureParentDirs(clean);
+    w.files[clean] = content;
+    persistWorkspace();
+
+    if (clean === 'input.txt') {
+      w.inputUsed = true;
+      if (stdinInputEl.value !== content) {
+        stdinInputEl.value = content;
+        updateStdinMeta();
+      }
+      persistWorkspace();
+    }
+    if (clean === w.activeFile && editor.getValue() !== content) {
+      suppressEditorChange = true;
+      editor.setValue(content);
+      suppressEditorChange = false;
+    }
+    renderFileMenu();
+  }
+
+  function vfsDeletePath(relPath, recursive = false) {
+    const w = ws();
+    if (isProtectedFile(relPath)) {
+      return { ok: false, err: `rm: cannot remove '${relPath}': protected project file` };
+    }
+    if (w.files[relPath] !== undefined) {
+      delete w.files[relPath];
+      if (w.activeFile === relPath) openFileInEditor(LANG_META[state.lang].file);
+      persistWorkspace();
+      renderFileMenu();
+      return { ok: true };
+    }
+    if (w.compiledBins[relPath]) {
+      delete w.compiledBins[relPath];
+      return { ok: true };
+    }
+    if (isDirectory(relPath)) {
+      const prefix = relPath + '/';
+      const hasChildren =
+        Object.keys(w.files).some((f) => f.startsWith(prefix)) ||
+        w.dirs.some((d) => d.startsWith(prefix));
+      if (hasChildren && !recursive) {
+        return { ok: false, err: `rm: cannot remove '${relPath}': Is a directory (use rm -r)` };
+      }
+      for (const f of Object.keys(w.files)) {
+        if (f.startsWith(prefix) && !isProtectedFile(f)) delete w.files[f];
+      }
+      w.dirs = w.dirs.filter((d) => d !== relPath && !d.startsWith(prefix));
+      if (w.cwd === relPath || w.cwd.startsWith(prefix)) {
+        w.cwd = '';
+        updatePs1Path();
+      }
+      if (w.activeFile.startsWith(prefix)) openFileInEditor(LANG_META[state.lang].file);
+      persistWorkspace();
+      renderFileMenu();
+      return { ok: true };
+    }
+    return { ok: false, err: `rm: cannot remove '${relPath}': No such file or directory` };
+  }
+
+  function mergeVfsFromPython(newVfs) {
+    if (!newVfs || typeof newVfs.files !== 'object' || state.lang !== 'python') return;
+    const w = ws();
+    const mergedFiles = { ...w.files };
+    for (const [k, v] of Object.entries(newVfs.files)) {
+      mergedFiles[k] = v;
+    }
+    w.files = mergedFiles;
+    w.dirs = Array.from(new Set([...w.dirs, ...(newVfs.dirs || [])]));
+    persistWorkspace();
+
+    if (mergedFiles['input.txt'] !== undefined && stdinInputEl.value !== mergedFiles['input.txt']) {
+      stdinInputEl.value = mergedFiles['input.txt'];
+      updateStdinMeta();
+    }
+    if (mergedFiles[w.activeFile] !== undefined && editor.getValue() !== mergedFiles[w.activeFile]) {
+      suppressEditorChange = true;
+      editor.setValue(mergedFiles[w.activeFile]);
+      suppressEditorChange = false;
+    }
+    renderFileMenu();
+  }
+
+  // ---------------- WORKER & IPC STATE ----------------
+  const textEncoder = new TextEncoder();
+  const hasSAB = typeof SharedArrayBuffer !== 'undefined' && window.crossOriginIsolated;
+  const sharedBuffer = hasSAB ? new SharedArrayBuffer(131072) : null;
+  const ctrlArray = sharedBuffer ? new Int32Array(sharedBuffer, 0, 2) : null;
+  const dataArray = sharedBuffer ? new Uint8Array(sharedBuffer, 8) : null;
+
+  let pyWorker = null;
+  let cppWorker = null;
+  let activeWorkerLang = null;
+  let currentRunPromiseResolve = null;
+  let compileReqCounter = 0;
+  const pendingCompiles = new Map();
+  let skulptLoaded = false;
+  let pendingFallbackResolver = null;
+  let fallbackAborted = false;
+  let abortPipeline = false;
+  let suppressEditorChange = false;
+  let activeInlineInputEl = null;
+  let activeInlineWrapEl = null;
+
+  function t() {
+    return I18N[state.locale] || I18N.uk;
+  }
+
+  // ---------------- CODEMIRROR ----------------
+  function modeForFilename(filename) {
+    if (filename.endsWith('.py')) return 'python';
+    if (/\.(cpp|cc|cxx|hpp|hh)$/i.test(filename)) return 'text/x-c++src';
+    if (/\.(c|h)$/i.test(filename)) return 'text/x-csrc';
+    return 'text/plain';
+  }
+
+  function langLabelForFilename(filename) {
+    if (filename.endsWith('.py')) return 'Python';
+    if (/\.(cpp|cc|cxx|hpp|hh)$/i.test(filename)) return 'C++';
+    if (/\.(c|h)$/i.test(filename)) return 'C';
+    return t().fileTypeText;
+  }
+
+  const editor = CodeMirror(editorHostEl, {
+    value: ws().files[ws().activeFile] || '',
+    mode: modeForFilename(ws().activeFile),
+    lineNumbers: true,
+    styleActiveLine: true,
+    matchBrackets: true,
+    autoCloseBrackets: true,
+    indentUnit: 4,
+    tabSize: 4,
+    indentWithTabs: false,
+    lineWrapping: false,
+    extraKeys: {
+      Tab: (cm) => {
+        if (cm.somethingSelected()) cm.indentSelection('add');
+        else cm.replaceSelection('    ', 'end');
+      },
+      'Shift-Tab': (cm) => cm.indentSelection('subtract'),
+      'Ctrl-Enter': () => toggleRunOrStop(),
+      'Cmd-Enter': () => toggleRunOrStop(),
+      'Ctrl-/': 'toggleComment',
+      'Cmd-/': 'toggleComment',
+    },
+  });
+
+  editor.on('change', () => {
+    if (suppressEditorChange) return;
+    const w = ws();
+    const val = editor.getValue();
+    w.files[w.activeFile] = val;
+    persistWorkspace();
+    if (w.activeFile === 'input.txt') {
+      w.inputUsed = true;
+      persistWorkspace();
+      if (stdinInputEl.value !== val) {
+        stdinInputEl.value = val;
+        updateStdinMeta();
+      }
+    }
+  });
+
+  editor.on('cursorActivity', () => {
+    const pos = editor.getCursor();
+    cursorPosLabelEl.textContent = `Ln ${pos.line + 1}, Col ${pos.ch + 1}`;
+  });
+
+  // Populate static icons & flags
+  langMenuEl.querySelectorAll('[data-icon]').forEach((el) => {
+    const k = el.dataset.icon;
+    if (LANG_META[k]) el.innerHTML = LANG_META[k].iconSvg;
+  });
+
+  localeMenuEl.querySelectorAll('[data-flag]').forEach((el) => {
+    const k = el.dataset.flag;
+    if (FLAGS[k]) el.innerHTML = FLAGS[k];
+  });
+
+  // ---------------- UI APPLY ----------------
+  function applyLocale(locale) {
+    state.locale = locale === 'en' ? 'en' : 'uk';
+    htmlEl.lang = state.locale;
+    saveStorage('locale', state.locale);
+
+    localeTriggerFlagEl.innerHTML = FLAGS[state.locale];
+    localeTriggerLabelEl.textContent = t().localeCode;
+
+    localeMenuEl.querySelectorAll('[data-locale]').forEach((opt) => {
+      const active = opt.dataset.locale === state.locale;
+      opt.classList.toggle('active', active);
+      opt.setAttribute('aria-selected', String(active));
+    });
+
+    const d = t();
+    localeOptUkEl.textContent = d.localeOptUk;
+    localeOptEnEl.textContent = d.localeOptEn;
+    runLabelEl.textContent = state.isRunning ? d.stop : d.run;
+    runBtn.title = state.isRunning ? d.stopTitle : d.runTitle;
+    stdinPaneTitleEl.textContent = d.stdinPaneTitle;
+    stdinHelpBtn.title = d.stdinHelpTitle;
+    stdinHelpTitleEl.textContent = d.stdinHelpTitle;
+    stdinHelpBodyEl.innerHTML = d.stdinHelpHtml;
+    stdinInputEl.removeAttribute('placeholder');
+    consolePaneTitleEl.textContent = d.consoleTitle;
+    modeInteractiveBtn.textContent = d.modeInteractive;
+    modeInteractiveBtn.title = d.modeInteractiveTitle;
+    modeStdinBtn.textContent = d.modeStdin;
+    modeStdinBtn.title = d.modeStdinTitle;
+    resetCodeBtn.textContent = d.sample;
+    resetCodeBtn.title = d.sampleTitle;
+    clearCodeBtn.textContent = d.clearCode;
+    clearCodeBtn.title = d.clearCodeTitle;
+    copyCodeBtn.title = d.copyTitle;
+    copyCodeBtn.setAttribute('aria-label', d.copyTitle);
+    downloadCodeBtn.title = d.downloadFileTitle;
+    downloadCodeBtn.setAttribute('aria-label', d.downloadFileTitle);
+    downloadProjectBtn.title = d.downloadProjectTitle;
+    downloadProjectBtn.setAttribute('aria-label', d.downloadProjectTitle);
+    menuDownloadProjectLabelEl.textContent = d.menuDownloadProject;
+    projectModalTitleEl.textContent = d.projectModalTitle;
+    projectNameLabelEl.textContent = d.projectNameLabel;
+    projectFilesHeadingEl.textContent = d.projectFilesHeading;
+    cancelProjectModalBtn.textContent = d.cancel;
+    confirmProjectDownloadBtn.textContent = d.confirmDownloadZip;
+    clearStdinBtn.textContent = d.clear;
+    clearConsoleBtn.textContent = d.clear;
+    closeStdinBtn.title = d.close;
+    newFileLabelEl.textContent = d.newFile;
+    uploadFileLabelEl.textContent = d.uploadFile;
+    themeBtn.title = d.themeTitle;
+    mainSplitterEl.title = d.splitterTitle;
+    zoomResetBtn.title = d.zoomResetTitle;
+    termZoomResetBtn.title = d.zoomResetTitle;
+    metricTimeLabelEl.textContent = d.metricTime;
+    metricMemLabelEl.textContent = d.metricMem;
+    editorLangMetaEl.textContent = langLabelForFilename(ws().activeFile);
+
+    helpBtn.title = d.helpTitle;
+    helpPopoverTitleEl.textContent = d.helpTitle;
+    renderHelpPopover();
+
+    layoutSwitchEl.querySelectorAll('[data-layout]').forEach((btn) => {
+      const title = d.layoutTitles[btn.dataset.layout] || '';
+      btn.title = title;
+      btn.setAttribute('aria-label', title);
+    });
+
+    if (!state.isRunning) setStatus('idle', d.ready);
+    updateStdinMeta();
+  }
+
+  function renderHelpPopover() {
+    helpPopoverBodyEl.innerHTML = '';
+    for (const sec of t().helpSections) {
+      const sectionEl = document.createElement('div');
+      sectionEl.className = 'help-section';
+
+      const heading = document.createElement('div');
+      heading.className = 'help-section-title';
+      heading.textContent = sec.title;
+      sectionEl.appendChild(heading);
+
+      const ul = document.createElement('ul');
+      ul.className = 'help-list';
+      for (const [cmd, desc] of sec.items) {
+        const li = document.createElement('li');
+        const code = document.createElement('span');
+        code.className = 'help-cmd';
+        code.textContent = cmd;
+        const span = document.createElement('span');
+        span.className = 'help-desc';
+        span.textContent = desc;
+        li.appendChild(code);
+        li.appendChild(span);
+        ul.appendChild(li);
+      }
+
+      sectionEl.appendChild(ul);
+      helpPopoverBodyEl.appendChild(sectionEl);
+    }
+  }
+
+  function applyTheme(theme) {
+    state.theme = theme === 'dark' ? 'dark' : 'light';
+    htmlEl.setAttribute('data-theme', state.theme);
+    saveStorage('theme', state.theme);
+    requestAnimationFrame(() => editor.refresh());
+  }
+
+  function applyZoom(zoomPct) {
+    state.zoom = Math.min(180, Math.max(70, Math.round(zoomPct / 10) * 10));
+    saveStorage('zoom', String(state.zoom));
+    const px = ((13.5 * state.zoom) / 100).toFixed(2);
+    document.documentElement.style.setProperty('--editor-font-size', px + 'px');
+    zoomResetBtn.textContent = state.zoom + '%';
+    requestAnimationFrame(() => editor.refresh());
+  }
+
+  function applyTermZoom(zoomPct) {
+    state.termZoom = Math.min(180, Math.max(70, Math.round(zoomPct / 10) * 10));
+    saveStorage('termZoom', String(state.termZoom));
+    const px = ((13 * state.termZoom) / 100).toFixed(2);
+    document.documentElement.style.setProperty('--term-font-size', px + 'px');
+    termZoomResetBtn.textContent = state.termZoom + '%';
+  }
+
+  function applyLayout(layout) {
+    const valid = ['side-right', 'stack-bottom', 'side-left', 'stack-top'];
+    state.layout = valid.includes(layout) ? layout : 'stack-bottom';
+    workspaceEl.setAttribute('data-layout', state.layout);
+    saveStorage('layout_v5', state.layout);
+
+    layoutSwitchEl.querySelectorAll('[data-layout]').forEach((btn) => {
+      const active = btn.dataset.layout === state.layout;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    applySplitRatios();
+    requestAnimationFrame(() => editor.refresh());
+  }
+
+  function applySplitRatios() {
+    document.documentElement.style.setProperty('--split-main', state.splitMain + '%');
+    document.documentElement.style.setProperty('--split-stdin', state.splitStdin + '%');
+  }
+
+  function openFileInEditor(relPath) {
+    const w = ws();
+    const clean = normalizePath(relPath, '');
+    if (w.files[clean] === undefined) return;
+    w.activeFile = clean;
+    persistWorkspace();
+
+    fileLabelEl.textContent = clean;
+    editorLangMetaEl.textContent = langLabelForFilename(clean);
+
+    suppressEditorChange = true;
+    editor.setOption('mode', modeForFilename(clean));
+    editor.setValue(w.files[clean]);
+    editor.clearHistory();
+    suppressEditorChange = false;
+
+    resetCodeBtn.hidden = clean !== LANG_META[state.lang].file;
+    renderFileMenu();
+    requestAnimationFrame(() => editor.refresh());
+  }
+
+  function syncLangIndicator(lang) {
+    const meta = LANG_META[lang];
+    langTriggerIconEl.innerHTML = meta.iconSvg;
+    langTriggerLabelEl.textContent = meta.name;
+
+    langMenuEl.querySelectorAll('[data-lang]').forEach((opt) => {
+      const active = opt.dataset.lang === lang;
+      opt.classList.toggle('active', active);
+      opt.setAttribute('aria-selected', String(active));
+    });
+  }
+
+  function applyLang(lang) {
+    if (!LANG_META[lang]) return;
+    if (state.isRunning) stopExecution(false);
+
+    state.lang = lang;
+    saveStorage('lang', lang);
+    syncLangIndicator(lang);
+
+    const w = ws();
+    stdinInputEl.value = w.files['input.txt'] || '';
+    updateStdinMeta();
+    updatePs1Path();
+    openFileInEditor(w.activeFile || LANG_META[lang].file);
+  }
+
+  function applyMode(mode) {
+    state.mode = mode === 'stdin' ? 'stdin' : 'interactive';
+    saveStorage('mode', state.mode);
+
+    modeSwitchEl.querySelectorAll('[data-mode]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.mode === state.mode);
+    });
+
+    const showStdin = state.mode === 'stdin';
+    stdinPaneEl.hidden = !showStdin;
+    stdinSplitterEl.hidden = !showStdin;
+
+    if (showStdin) {
+      stdinInputEl.value = ws().files['input.txt'] || '';
+      updateStdinMeta();
+    }
+
+    requestAnimationFrame(() => editor.refresh());
+  }
+
+  function updateStdinMeta() {
+    const val = stdinInputEl.value;
+    const lines = val.length === 0 ? 0 : val.split('\n').length;
+    stdinLinesMetaEl.textContent = t().lines(lines);
+  }
+
+  function updatePs1Path() {
+    const c = ws().cwd;
+    ps1PathEl.textContent = c ? `~/code/${c}` : '~/code';
+  }
+
+  function renderFileMenu() {
+    const w = ws();
+    const mainFile = LANG_META[state.lang].file;
+    const files = Object.keys(w.files).sort((a, b) => {
+      if (a === mainFile) return -1;
+      if (b === mainFile) return 1;
+      if (a === 'input.txt') return -1;
+      if (b === 'input.txt') return 1;
+      return a.localeCompare(b);
+    });
+
+    fileMenuListEl.innerHTML = '';
+    for (const f of files) {
+      const row = document.createElement('div');
+      row.className = 'file-row' + (f === w.activeFile ? ' active' : '');
+      row.dataset.file = f;
+
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'file-row-name';
+      nameSpan.textContent = f;
+      row.appendChild(nameSpan);
+
+      if (!isProtectedFile(f)) {
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'file-del-btn';
+        del.title = 'rm ' + f;
+        del.textContent = '×';
+        del.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          vfsDeletePath(f, false);
+        });
+        row.appendChild(del);
+      }
+
+      row.addEventListener('click', () => {
+        openFileInEditor(f);
+        closeAllPopovers();
+      });
+
+      fileMenuListEl.appendChild(row);
+    }
+  }
+
+  function closeAllPopovers() {
+    langMenuEl.hidden = true;
+    langTriggerEl.setAttribute('aria-expanded', 'false');
+    localeMenuEl.hidden = true;
+    localeTriggerEl.setAttribute('aria-expanded', 'false');
+    fileMenuEl.hidden = true;
+    fileTriggerEl.setAttribute('aria-expanded', 'false');
+    helpPopoverEl.hidden = true;
+    helpBtn.setAttribute('aria-expanded', 'false');
+    stdinHelpPopoverEl.hidden = true;
+    stdinHelpBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  // ---------------- METRICS FORMATTING ----------------
+  function formatCpuTime(ms) {
+    if (ms === null || ms === undefined) return '—';
+    const d = t();
+    if (ms < 1000) {
+      const sec = (ms / 1000).toFixed(3);
+      return `${sec} ${d.unitSec} (${ms} ${d.unitMs})`;
+    }
+    return `${(ms / 1000).toFixed(3)} ${d.unitSec}`;
+  }
+
+  function formatMemory(bytes) {
+    if (bytes === null || bytes === undefined || bytes <= 0) return '—';
+    const d = t();
+    if (bytes < 1024) return `${bytes} ${d.unitB}`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} ${d.unitKB}`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} ${d.unitMB}`;
+  }
+
+  function updateMetrics(elapsedMs, peakMemoryBytes) {
+    metricTimeValEl.textContent = formatCpuTime(elapsedMs);
+    metricMemValEl.textContent = formatMemory(peakMemoryBytes);
+  }
+
+  // ---------------- TERMINAL OUTPUT & SEAMLESS INLINE STDIN ----------------
+  function setStatus(stateKey, text) {
+    statusPillEl.setAttribute('data-state', stateKey);
+    statusTextEl.textContent = text;
+  }
+
+  function setRunningUI(running) {
+    state.isRunning = running;
+    const d = t();
+    runBtn.classList.toggle('is-running', running);
+    runLabelEl.textContent = running ? d.stop : d.run;
+    runBtn.title = running ? d.stopTitle : d.runTitle;
+    shellPromptRowEl.hidden = running;
+    if (!running) {
+      removeInlineInput();
+      scrollConsoleToBottom();
+    }
+  }
+
+  function clearConsole() {
+    removeInlineInput();
+    consoleOutputEl.innerHTML = '';
+    if (!state.isRunning) {
+      setStatus('idle', t().ready);
+      updateMetrics(null, null);
+      requestAnimationFrame(() => terminalCmdInputEl.focus());
+    }
+  }
+
+  function appendCommandEcho(cmdText) {
+    const line = document.createElement('div');
+    line.className = 'out-cmd-line';
+    const pathText = ws().cwd ? `~/code/${ws().cwd}` : '~/code';
+    line.innerHTML =
+      `<span class="ps1-user">root@proginschool</span><span class="ps1-sep">:</span><span class="ps1-path">${pathText}</span><span class="ps1-dollar"># </span>`;
+    const cmdSpan = document.createElement('span');
+    cmdSpan.textContent = cmdText;
+    line.appendChild(cmdSpan);
+    consoleOutputEl.appendChild(line);
+    scrollConsoleToBottom();
+  }
+
+  function appendConsole(text, className = 'out-chunk') {
+    if (!text) return;
+    const span = document.createElement('span');
+    span.className = className;
+    span.textContent = text;
+    consoleOutputEl.appendChild(span);
+    scrollConsoleToBottom();
+  }
+
+  function appendErrorBlock(text) {
+    if (!text) return;
+    const div = document.createElement('div');
+    div.className = 'out-err-block';
+    div.textContent = text.replace(/\n$/, '');
+    consoleOutputEl.appendChild(div);
+    scrollConsoleToBottom();
+  }
+
+  function appendConsoleSystem(text, cls = 'out-sys') {
+    if (!text) return;
+    const div = document.createElement('div');
+    div.className = cls;
+    div.textContent = text;
+    consoleOutputEl.appendChild(div);
+    scrollConsoleToBottom();
+  }
+
+  function appendPlotImage(dataUrl) {
+    const wrap = document.createElement('div');
+    wrap.className = 'out-plot-wrap';
+
+    const card = document.createElement('div');
+    card.className = 'out-plot-card';
+
+    const img = document.createElement('img');
+    img.src = dataUrl;
+    img.alt = 'Matplotlib figure';
+
+    const dl = document.createElement('a');
+    dl.className = 'out-plot-dl';
+    dl.href = dataUrl;
+    dl.download = `plot_${Date.now()}.png`;
+    dl.textContent = t().downloadPng;
+
+    card.appendChild(img);
+    card.appendChild(dl);
+    wrap.appendChild(card);
+    consoleOutputEl.appendChild(wrap);
+    scrollConsoleToBottom();
+  }
+
+  function scrollConsoleToBottom() {
+    consoleBodyEl.scrollTop = consoleBodyEl.scrollHeight;
+  }
+
+  function removeInlineInput() {
+    state.waitingInput = false;
+    if (activeInlineWrapEl && activeInlineWrapEl.parentNode) {
+      activeInlineWrapEl.parentNode.removeChild(activeInlineWrapEl);
+    }
+    if (activeInlineInputEl && activeInlineInputEl.parentNode) {
+      activeInlineInputEl.parentNode.removeChild(activeInlineInputEl);
+    }
+    activeInlineWrapEl = null;
+    activeInlineInputEl = null;
+  }
+
+  function showInlineTerminalInput() {
+    removeInlineInput();
+    state.waitingInput = true;
+    setStatus('waiting', t().waitingInput);
+
+    // Visual inline terminal text + blinking block cursor (no highlight, identical font/color)
+    const wrap = document.createElement('span');
+    wrap.className = 'term-inline-wrap';
+
+    const beforeEl = document.createElement('span');
+    const cursorEl = document.createElement('span');
+    cursorEl.className = 'term-block-cursor';
+    cursorEl.textContent = '\u00a0';
+    const afterEl = document.createElement('span');
+
+    wrap.appendChild(beforeEl);
+    wrap.appendChild(cursorEl);
+    wrap.appendChild(afterEl);
+
+    // Off-screen native input captures all typing, IME/Cyrillic, arrows, Backspace, Paste
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'term-capture-input';
+    input.id = 'termInlineInput';
+    input.autocomplete = 'off';
+    input.autocorrect = 'off';
+    input.autocapitalize = 'off';
+    input.spellcheck = false;
+    input.setAttribute('aria-label', 'Terminal input');
+
+    const syncVisual = () => {
+      const val = input.value;
+      const pos = input.selectionStart !== null ? input.selectionStart : val.length;
+      beforeEl.textContent = val.slice(0, pos);
+      if (pos < val.length) {
+        cursorEl.textContent = val[pos];
+        afterEl.textContent = val.slice(pos + 1);
+      } else {
+        cursorEl.textContent = '\u00a0';
+        afterEl.textContent = '';
+      }
+      scrollConsoleToBottom();
+    };
+
+    input.addEventListener('input', syncVisual);
+    input.addEventListener('keyup', syncVisual);
+    input.addEventListener('click', syncVisual);
+    input.addEventListener('focus', () => wrap.classList.remove('is-unfocused'));
+    input.addEventListener('blur', () => wrap.classList.add('is-unfocused'));
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitInteractiveInput(false);
+      } else if (e.key === 'd' && e.ctrlKey) {
+        e.preventDefault();
+        submitInteractiveInput(true);
+      } else if (e.key === 'c' && e.ctrlKey) {
+        e.preventDefault();
+        stopExecution(true);
+      } else {
+        requestAnimationFrame(syncVisual);
+      }
+    });
+
+    activeInlineWrapEl = wrap;
+    activeInlineInputEl = input;
+    consoleOutputEl.appendChild(wrap);
+    consoleBodyEl.appendChild(input);
+    scrollConsoleToBottom();
+    requestAnimationFrame(() => {
+      input.focus();
+      syncVisual();
+    });
+  }
+
+  function submitInteractiveInput(isEof = false) {
+    if (!state.waitingInput || !activeInlineInputEl) return;
+
+    const value = isEof ? '' : activeInlineInputEl.value;
+    const echoSpan = document.createElement('span');
+    echoSpan.className = 'out-stdin';
+    echoSpan.textContent = isEof ? '^D\n' : value + '\n';
+
+    if (activeInlineWrapEl && activeInlineWrapEl.parentNode) {
+      activeInlineWrapEl.parentNode.replaceChild(echoSpan, activeInlineWrapEl);
+    }
+    if (activeInlineInputEl.parentNode) {
+      activeInlineInputEl.parentNode.removeChild(activeInlineInputEl);
+    }
+    activeInlineWrapEl = null;
+    activeInlineInputEl = null;
+    state.waitingInput = false;
+    setStatus('running', t().running);
+    scrollConsoleToBottom();
+
+    if (pendingFallbackResolver) {
+      const resolve = pendingFallbackResolver;
+      pendingFallbackResolver = null;
+      resolve(isEof ? null : value);
+      return;
+    }
+
+    if (ctrlArray && dataArray) {
+      if (isEof) {
+        Atomics.store(ctrlArray, 1, 0);
+        Atomics.store(ctrlArray, 0, 2);
+        Atomics.notify(ctrlArray, 0, 1);
+      } else {
+        const encoded = textEncoder.encode(value);
+        const maxLen = Math.min(encoded.length, dataArray.length);
+        dataArray.set(encoded.subarray(0, maxLen), 0);
+        Atomics.store(ctrlArray, 1, maxLen);
+        Atomics.store(ctrlArray, 0, 1);
+        Atomics.notify(ctrlArray, 0, 1);
+      }
+    }
+  }
+
+  // ---------------- WORKERS ----------------
+  function getOrCreateWorker(langKey) {
+    if (langKey === 'python') {
+      if (!pyWorker) {
+        pyWorker = new Worker('./workers/py-worker.js');
+        bindWorkerEvents(pyWorker, 'python');
+      }
+      return pyWorker;
+    }
+    if (!cppWorker) {
+      cppWorker = new Worker('./workers/cpp-worker.js');
+      bindWorkerEvents(cppWorker, 'cpp');
+    }
+    return cppWorker;
+  }
+
+  function resolveActiveRun(result) {
+    if (currentRunPromiseResolve) {
+      const fn = currentRunPromiseResolve;
+      currentRunPromiseResolve = null;
+      fn(result);
+    }
+  }
+
+  function bindWorkerEvents(worker, workerKind) {
+    worker.onmessage = (event) => {
+      const msg = event.data || {};
+      switch (msg.type) {
+        case 'status':
+          if (state.isRunning) {
+            const d = t();
+            let label = d.running;
+            if (msg.textKey === 'loadingPython') label = d.loadingPython;
+            else if (msg.textKey === 'loadingCpp') label = d.loadingCpp;
+            else if (msg.textKey === 'loadingPackages') label = d.loadingPackages(msg.packages || '');
+            else if (msg.text) label = msg.text;
+            setStatus(msg.state || 'running', label);
+          }
+          break;
+        case 'sys':
+          if (state.isRunning) appendConsoleSystem(msg.text);
+          break;
+        case 'stdout':
+          appendConsole(msg.text, 'out-chunk');
+          break;
+        case 'stderr':
+          appendErrorBlock(msg.text);
+          break;
+        case 'image':
+          appendPlotImage(msg.dataUrl);
+          break;
+        case 'stdin_request':
+          showInlineTerminalInput();
+          break;
+        case 'compile_done': {
+          const resolver = pendingCompiles.get(msg.reqId);
+          if (resolver) {
+            pendingCompiles.delete(msg.reqId);
+            resolver(msg);
+          }
+          break;
+        }
+        case 'done': {
+          activeWorkerLang = null;
+          if (msg.vfs) mergeVfsFromPython(msg.vfs);
+          resolveActiveRun({
+            exitCode: msg.exitCode,
+            elapsedMs: msg.elapsedMs,
+            peakMemoryBytes: msg.peakMemoryBytes,
+            hasMetrics: true,
+          });
+          break;
+        }
+        case 'error': {
+          if (!state.isRunning || activeWorkerLang !== workerKind) break;
+          activeWorkerLang = null;
+          appendErrorBlock(msg.message || 'Runtime error');
+          resolveActiveRun({ exitCode: 1, elapsedMs: 0, peakMemoryBytes: null });
+          break;
+        }
+      }
+    };
+
+    worker.onerror = (err) => {
+      if (!state.isRunning || activeWorkerLang !== workerKind) return;
+      activeWorkerLang = null;
+      appendErrorBlock(`Runtime error (${workerKind}): ${err.message || 'unknown error'}`);
+      resolveActiveRun({ exitCode: 1, elapsedMs: 0, peakMemoryBytes: null });
+    };
+  }
+
+  function stopExecution(showMessage = true) {
+    if (!state.isRunning) return;
+
+    abortPipeline = true;
+    fallbackAborted = true;
+    removeInlineInput();
+
+    if (pendingFallbackResolver) {
+      const resolve = pendingFallbackResolver;
+      pendingFallbackResolver = null;
+      resolve(null);
+    }
+
+    for (const [, resolver] of pendingCompiles) {
+      resolver({ ok: false, aborted: true, error: '' });
+    }
+    pendingCompiles.clear();
+
+    if (activeWorkerLang === 'python' && pyWorker) {
+      pyWorker.terminate();
+      pyWorker = null;
+    } else if (activeWorkerLang === 'cpp' && cppWorker) {
+      cppWorker.terminate();
+      cppWorker = null;
+    }
+
+    activeWorkerLang = null;
+    resolveActiveRun({ exitCode: 130, aborted: true, elapsedMs: 0, peakMemoryBytes: null });
+    setRunningUI(false);
+    setStatus('idle', t().stopped);
+    if (showMessage) appendConsoleSystem(t().stoppedMsg);
+  }
+
+  // ---------------- SKULPT FALLBACK ----------------
+  function loadScriptOnce(src) {
+    return new Promise((resolve, reject) => {
+      if (document.querySelector(`script[src="${src}"]`)) {
+        resolve();
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = src;
+      s.crossOrigin = 'anonymous';
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error('Failed to load ' + src));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function runPythonSkulptFallback(code) {
+    fallbackAborted = false;
+    setStatus('loading', t().loadingPython);
+    if (!skulptLoaded) {
+      await loadScriptOnce('https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt.min.js');
+      await loadScriptOnce('https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt-stdlib.js');
+      skulptLoaded = true;
+    }
+
+    setStatus('running', t().running);
+    const startTime = performance.now();
+    Sk.configure({
+      output: (text) => {
+        if (!fallbackAborted) appendConsole(text, 'out-chunk');
+      },
+      read: (filename) => {
+        if (!Sk.builtinFiles || !Sk.builtinFiles.files[filename]) throw `File not found: '${filename}'`;
+        return Sk.builtinFiles.files[filename];
+      },
+      inputfun: (promptText) => {
+        if (promptText) appendConsole(String(promptText), 'out-chunk');
+        return new Promise((resolve, reject) => {
+          showInlineTerminalInput();
+          pendingFallbackResolver = (val) => {
+            if (fallbackAborted || val === null) reject(new Sk.builtin.EOFError('EOF when reading a line'));
+            else resolve(val);
+          };
+        });
+      },
+      inputfunTakesPrompt: true,
+      __future__: Sk.python3,
+    });
+
+    try {
+      await Sk.misceval.asyncToPromise(() => Sk.importMainWithBody('main.py', false, code, true));
+      return { exitCode: 0, elapsedMs: Math.round(performance.now() - startTime), peakMemoryBytes: null, hasMetrics: true };
+    } catch (err) {
+      if (!fallbackAborted) appendErrorBlock(err.toString());
+      return { exitCode: 1, elapsedMs: Math.round(performance.now() - startTime), peakMemoryBytes: null, hasMetrics: true };
+    }
+  }
+
+  function runPythonInWorker({ code, filename, argv, mode, stdin }) {
+    if (mode === 'interactive' && !hasSAB) {
+      return runPythonSkulptFallback(code);
+    }
+    const w = ws();
+    return new Promise((resolve) => {
+      currentRunPromiseResolve = resolve;
+      const worker = getOrCreateWorker('python');
+      activeWorkerLang = 'python';
+      worker.postMessage({
+        type: 'run',
+        code,
+        filename,
+        argv,
+        mode,
+        stdin,
+        vfs: { files: w.files, dirs: w.dirs },
+        cwd: w.cwd,
+        sab: sharedBuffer,
+      });
+    });
+  }
+
+  function compileCppInWorker({ code, compiler, filename }) {
+    const w = ws();
+    return new Promise((resolve) => {
+      const reqId = ++compileReqCounter;
+      pendingCompiles.set(reqId, resolve);
+      const worker = getOrCreateWorker('cpp');
+      activeWorkerLang = 'cpp';
+      worker.postMessage({
+        type: 'compile',
+        reqId,
+        code,
+        compiler,
+        filename,
+        vfsFiles: w.files,
+        cwd: w.cwd,
+      });
+    });
+  }
+
+  function runCppInWorker({ code, compiler, filename, mode, stdin }) {
+    if (mode === 'interactive' && !hasSAB) {
+      appendErrorBlock(t().needHttpCpp);
+      return Promise.resolve({ exitCode: 1, elapsedMs: 0, peakMemoryBytes: null });
+    }
+    return new Promise((resolve) => {
+      currentRunPromiseResolve = resolve;
+      const worker = getOrCreateWorker('cpp');
+      activeWorkerLang = 'cpp';
+      worker.postMessage({
+        type: 'run',
+        code,
+        compiler,
+        filename,
+        mode,
+        stdin,
+        sab: sharedBuffer,
+      });
+    });
+  }
+
+  // ---------------- SHELL PARSER & PER-PROJECT VFS COMMANDS ----------------
+  function splitShellChain(raw) {
+    const parts = [];
+    let current = '';
+    let quote = null;
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (quote) {
+        if (ch === '\\' && quote === '"' && i + 1 < raw.length) {
+          current += ch + raw[++i];
+        } else if (ch === quote) {
+          quote = null;
+          current += ch;
+        } else {
+          current += ch;
+        }
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+        current += ch;
+      } else if (ch === '&' && raw[i + 1] === '&') {
+        parts.push({ cmd: current.trim(), op: '&&' });
+        current = '';
+        i++;
+      } else if (ch === ';') {
+        parts.push({ cmd: current.trim(), op: ';' });
+        current = '';
+      } else {
+        current += ch;
+      }
+    }
+    if (current.trim()) parts.push({ cmd: current.trim(), op: null });
+    return parts;
+  }
+
+  function tokenizeCommand(cmdStr) {
+    const tokens = [];
+    let cur = '';
+    let quote = null;
+    let inToken = false;
+
+    for (let i = 0; i < cmdStr.length; i++) {
+      const ch = cmdStr[i];
+      if (quote) {
+        if (ch === '\\' && quote === '"' && i + 1 < cmdStr.length) {
+          cur += cmdStr[++i];
+        } else if (ch === quote) {
+          quote = null;
+        } else {
+          cur += ch;
+        }
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+        inToken = true;
+      } else if (/\s/.test(ch)) {
+        if (inToken) {
+          tokens.push(cur);
+          cur = '';
+          inToken = false;
+        }
+      } else if (ch === '<' || ch === '>') {
+        if (inToken) {
+          tokens.push(cur);
+          cur = '';
+          inToken = false;
+        }
+        if (ch === '>' && cmdStr[i + 1] === '>') {
+          tokens.push('>>');
+          i++;
+        } else {
+          tokens.push(ch);
+        }
+      } else {
+        cur += ch;
+        inToken = true;
+      }
+    }
+    if (inToken) tokens.push(cur);
+    return tokens;
+  }
+
+  function listDirEntries(dirRel) {
+    const w = ws();
+    const prefix = dirRel ? dirRel + '/' : '';
+    const entries = new Map();
+
+    for (const d of w.dirs) {
+      if (!d.startsWith(prefix)) continue;
+      const rest = d.slice(prefix.length);
+      if (!rest) continue;
+      const name = rest.split('/')[0];
+      entries.set(name, { name, isDir: true, exec: false, size: 4096 });
+    }
+
+    for (const [f, content] of Object.entries(w.files)) {
+      if (!f.startsWith(prefix)) continue;
+      const rest = f.slice(prefix.length);
+      if (!rest) continue;
+      if (rest.includes('/')) {
+        const subDir = rest.split('/')[0];
+        if (!entries.has(subDir)) entries.set(subDir, { name: subDir, isDir: true, exec: false, size: 4096 });
+      } else {
+        entries.set(rest, { name: rest, isDir: false, exec: false, size: content.length });
+      }
+    }
+
+    for (const [b, info] of Object.entries(w.compiledBins)) {
+      if (!b.startsWith(prefix)) continue;
+      const rest = b.slice(prefix.length);
+      if (!rest || rest.includes('/')) continue;
+      entries.set(rest, { name: rest, isDir: false, exec: true, size: Math.max(8192, info.source.length * 16) });
+    }
+
+    return Array.from(entries.values()).sort((a, b) => {
+      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+  }
+
+  async function executeSingleCommand(cmdStr) {
+    const w = ws();
+    const rawTokens = tokenizeCommand(cmdStr);
+    if (rawTokens.length === 0) return { exitCode: 0 };
+
+    let redirectStdinFile = null;
+    let redirectOutFile = null;
+    let redirectAppend = false;
+    const tokens = [];
+
+    for (let i = 0; i < rawTokens.length; i++) {
+      if (rawTokens[i] === '<') {
+        redirectStdinFile = rawTokens[++i] || '';
+      } else if (rawTokens[i] === '>' || rawTokens[i] === '>>') {
+        redirectAppend = rawTokens[i] === '>>';
+        redirectOutFile = rawTokens[++i] || '';
+      } else {
+        tokens.push(rawTokens[i]);
+      }
+    }
+
+    const cmd = tokens[0];
+    const args = tokens.slice(1);
+
+    if (cmd === 'clear') {
+      consoleOutputEl.innerHTML = '';
+      return { exitCode: 0 };
+    }
+
+    if (cmd === 'help') {
+      const lines = [];
+      for (const sec of t().helpSections) {
+        lines.push(`[${sec.title}]`);
+        for (const [c, desc] of sec.items) {
+          lines.push(`  ${c}\n    ${desc}`);
+        }
+      }
+      appendConsole(lines.join('\n') + '\n', 'out-chunk');
+      return { exitCode: 0 };
+    }
+
+    if (cmd === 'pwd') {
+      appendConsole((w.cwd ? `/root/code/${w.cwd}` : '/root/code') + '\n', 'out-chunk');
+      return { exitCode: 0 };
+    }
+
+    if (cmd === 'cd') {
+      const target = args[0] || '';
+      const resolved = normalizePath(target);
+      if (!isDirectory(resolved)) {
+        appendErrorBlock(`bash: cd: ${target}: No such file or directory`);
+        return { exitCode: 1 };
+      }
+      w.cwd = resolved;
+      updatePs1Path();
+      return { exitCode: 0 };
+    }
+
+    if (cmd === 'mkdir') {
+      const dirs = args.filter((a) => !a.startsWith('-'));
+      if (dirs.length === 0) {
+        appendErrorBlock('mkdir: missing operand');
+        return { exitCode: 1 };
+      }
+      for (const d of dirs) {
+        const resolved = normalizePath(d);
+        if (!resolved) continue;
+        ensureParentDirs(resolved + '/_');
+      }
+      persistWorkspace();
+      return { exitCode: 0 };
+    }
+
+    if (cmd === 'touch') {
+      if (args.length === 0) {
+        appendErrorBlock('touch: missing file operand');
+        return { exitCode: 1 };
+      }
+      for (const f of args) {
+        const resolved = normalizePath(f);
+        if (!resolved) continue;
+        if (w.files[resolved] === undefined) vfsWriteFile(resolved, '');
+      }
+      return { exitCode: 0 };
+    }
+
+    if (cmd === 'echo') {
+      const outText = args.join(' ') + '\n';
+      if (redirectOutFile !== null) {
+        const resolved = normalizePath(redirectOutFile);
+        if (!resolved) {
+          appendErrorBlock('bash: syntax error near redirection');
+          return { exitCode: 1 };
+        }
+        const prev = redirectAppend ? w.files[resolved] || '' : '';
+        vfsWriteFile(resolved, prev + outText);
+      } else {
+        appendConsole(outText, 'out-chunk');
+      }
+      return { exitCode: 0 };
+    }
+
+    if (cmd === 'ls') {
+      const longMode = args.some((a) => a.startsWith('-') && (a.includes('l') || a.includes('a')));
+      const pathArg = args.find((a) => !a.startsWith('-'));
+      const targetDir = pathArg ? normalizePath(pathArg) : w.cwd;
+
+      if (!isDirectory(targetDir)) {
+        if (w.files[targetDir] !== undefined) {
+          appendConsole(targetDir + '\n', 'out-chunk');
+          return { exitCode: 0 };
+        }
+        appendErrorBlock(`ls: cannot access '${pathArg}': No such file or directory`);
+        return { exitCode: 2 };
+      }
+
+      const items = listDirEntries(targetDir);
+      if (items.length === 0) return { exitCode: 0 };
+
+      if (longMode) {
+        const rows = items.map((it) => {
+          const perm = it.isDir ? 'drwxr-xr-x' : it.exec ? '-rwxr-xr-x' : '-rw-r--r--';
+          const suffix = it.isDir ? '/' : it.exec ? '*' : '';
+          return `${perm} 1 root root ${String(it.size).padStart(6, ' ')} ${it.name}${suffix}`;
+        });
+        appendConsole(rows.join('\n') + '\n', 'out-chunk');
+      } else {
+        appendConsole(
+          items.map((it) => it.name + (it.isDir ? '/' : it.exec ? '*' : '')).join('  ') + '\n',
+          'out-chunk'
+        );
+      }
+      return { exitCode: 0 };
+    }
+
+    if (cmd === 'cat') {
+      if (args.length === 0) {
+        appendErrorBlock('cat: missing file operand');
+        return { exitCode: 1 };
+      }
+      for (const f of args) {
+        const resolved = normalizePath(f);
+        const content = w.files[resolved];
+        if (content === undefined) {
+          appendErrorBlock(`cat: ${f}: No such file or directory`);
+          return { exitCode: 1 };
+        }
+        appendConsole(content + (content.endsWith('\n') ? '' : '\n'), 'out-chunk');
+      }
+      return { exitCode: 0 };
+    }
+
+    if (cmd === 'rm' || cmd === 'rmdir') {
+      const recursive = cmd === 'rm' && args.some((a) => a.startsWith('-') && (a.includes('r') || a.includes('R')));
+      const targets = args.filter((a) => !a.startsWith('-'));
+      if (targets.length === 0) {
+        appendErrorBlock(`${cmd}: missing operand`);
+        return { exitCode: 1 };
+      }
+      for (const target of targets) {
+        const resolved = normalizePath(target);
+        const res = vfsDeletePath(resolved, recursive);
+        if (!res.ok) {
+          appendErrorBlock(res.err);
+          return { exitCode: 1 };
+        }
+      }
+      return { exitCode: 0 };
+    }
+
+    if (cmd === 'cp' || cmd === 'mv') {
+      if (args.length < 2) {
+        appendErrorBlock(`${cmd}: missing destination file operand`);
+        return { exitCode: 1 };
+      }
+      const src = normalizePath(args[0]);
+      let dst = normalizePath(args[1]);
+      if (w.files[src] === undefined) {
+        appendErrorBlock(`${cmd}: cannot stat '${args[0]}': No such file or directory`);
+        return { exitCode: 1 };
+      }
+      if (isDirectory(dst)) {
+        const base = src.split('/').pop();
+        dst = dst ? `${dst}/${base}` : base;
+      }
+      vfsWriteFile(dst, w.files[src]);
+      if (cmd === 'mv' && !isProtectedFile(src)) {
+        vfsDeletePath(src, false);
+      }
+      return { exitCode: 0 };
+    }
+
+    if (cmd === 'edit' || cmd === 'open' || cmd === 'nano') {
+      if (args.length === 0) {
+        appendErrorBlock(`${cmd}: missing file name`);
+        return { exitCode: 1 };
+      }
+      const resolved = normalizePath(args[0]);
+      if (w.files[resolved] === undefined) vfsWriteFile(resolved, '');
+      openFileInEditor(resolved);
+      editor.focus();
+      return { exitCode: 0 };
+    }
+
+    // Python execution
+    if (cmd === 'python' || cmd === 'python3') {
+      if (args[0] === '--version' || args[0] === '-V') {
+        appendConsole('Python 3.12.7 (Pyodide WebAssembly)\n', 'out-chunk');
+        return { exitCode: 0 };
+      }
+      if (args.length === 0) {
+        appendErrorBlock('usage: python main.py [args...]');
+        return { exitCode: 2 };
+      }
+
+      const resolved = normalizePath(args[0]);
+      const code = w.files[resolved];
+      if (code === undefined) {
+        appendErrorBlock(`python: can't open file '${args[0]}': [Errno 2] No such file or directory`);
+        return { exitCode: 2 };
+      }
+
+      let effectiveMode = 'interactive';
+      let stdinPayload = '';
+      if (redirectStdinFile !== null) {
+        const inResolved = normalizePath(redirectStdinFile);
+        const redirected = w.files[inResolved];
+        if (redirected === undefined) {
+          appendErrorBlock(`bash: ${redirectStdinFile}: No such file or directory`);
+          return { exitCode: 1 };
+        }
+        if (inResolved === 'input.txt') markInputUsed();
+        effectiveMode = 'stdin';
+        stdinPayload = redirected;
+      } else if (state.mode === 'stdin') {
+        markInputUsed();
+        effectiveMode = 'stdin';
+        stdinPayload = w.files['input.txt'] || '';
+      }
+
+      return await runPythonInWorker({
+        code,
+        filename: args[0],
+        argv: [args[0], ...args.slice(1)],
+        mode: effectiveMode,
+        stdin: stdinPayload,
+      });
+    }
+
+    // C++ / C compilation
+    if (cmd === 'g++' || cmd === 'gcc') {
+      if (args[0] === '--version' || args[0] === '-v') {
+        appendConsole(
+          cmd === 'g++'
+            ? 'g++ (ProgInSchool Web C++ Runtime) 13.2.0\n'
+            : 'gcc (ProgInSchool Web C Runtime) 13.2.0\n',
+          'out-chunk'
+        );
+        return { exitCode: 0 };
+      }
+
+      let outName = 'main.out';
+      const sourceFiles = [];
+      for (let i = 0; i < args.length; i++) {
+        const a = args[i];
+        if (a === '-o') {
+          if (!args[i + 1]) {
+            appendErrorBlock(`${cmd}: error: missing filename after '-o'`);
+            return { exitCode: 1 };
+          }
+          outName = args[++i];
+        } else if (a.startsWith('-o') && a.length > 2) {
+          outName = a.slice(2);
+        } else if (a.startsWith('-')) {
+          continue;
+        } else {
+          sourceFiles.push(a);
+        }
+      }
+
+      if (sourceFiles.length === 0) {
+        appendErrorBlock(`${cmd}: fatal error: no input files\ncompilation terminated.`);
+        return { exitCode: 1 };
+      }
+
+      const srcResolved = normalizePath(sourceFiles[0]);
+      const code = w.files[srcResolved];
+      if (code === undefined) {
+        appendErrorBlock(`${cmd}: error: ${sourceFiles[0]}: No such file or directory\n${cmd}: fatal error: no input files\ncompilation terminated.`);
+        return { exitCode: 1 };
+      }
+
+      setStatus('running', t().compiling);
+      const res = await compileCppInWorker({
+        code,
+        compiler: cmd,
+        filename: sourceFiles[0],
+      });
+
+      if (res.aborted) return { exitCode: 130, aborted: true };
+      if (!res.ok) {
+        appendErrorBlock(res.error || `${cmd}: compilation failed`);
+        return { exitCode: 1 };
+      }
+
+      const outResolved = normalizePath(outName);
+      w.compiledBins[outResolved] = {
+        lang: cmd === 'gcc' ? 'c' : 'cpp',
+        compiler: cmd,
+        filename: sourceFiles[0],
+        source: res.expandedCode || code,
+      };
+      appendConsoleSystem(t().compiledOk(outName.replace(/^\.\//, ''), res.elapsedMs), 'out-ok');
+      return { exitCode: 0, elapsedMs: res.elapsedMs };
+    }
+
+    // Execute compiled binary
+    if (cmd.startsWith('./')) {
+      const binResolved = normalizePath(cmd.slice(2));
+      const bin = w.compiledBins[binResolved];
+      if (!bin) {
+        appendErrorBlock(`bash: ${cmd}: No such file or directory`);
+        return { exitCode: 127 };
+      }
+
+      let effectiveMode = 'interactive';
+      let stdinPayload = '';
+      if (redirectStdinFile !== null) {
+        const inResolved = normalizePath(redirectStdinFile);
+        const redirected = w.files[inResolved];
+        if (redirected === undefined) {
+          appendErrorBlock(`bash: ${redirectStdinFile}: No such file or directory`);
+          return { exitCode: 1 };
+        }
+        if (inResolved === 'input.txt') markInputUsed();
+        effectiveMode = 'stdin';
+        stdinPayload = redirected;
+      } else if (state.mode === 'stdin') {
+        markInputUsed();
+        effectiveMode = 'stdin';
+        stdinPayload = w.files['input.txt'] || '';
+      }
+
+      return await runCppInWorker({
+        code: bin.source,
+        compiler: bin.compiler,
+        filename: bin.filename,
+        mode: effectiveMode,
+        stdin: stdinPayload,
+      });
+    }
+
+    appendErrorBlock(`bash: ${cmd}: command not found`);
+    return { exitCode: 127 };
+  }
+
+  async function executeTerminalLine(rawLine, { recordHistory = true } = {}) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || state.isRunning) return;
+
+    if (recordHistory) {
+      if (state.cmdHistory[state.cmdHistory.length - 1] !== trimmed) {
+        state.cmdHistory.push(trimmed);
+      }
+      state.historyIdx = state.cmdHistory.length;
+    }
+
+    appendCommandEcho(trimmed);
+    abortPipeline = false;
+    setRunningUI(true);
+    setStatus('running', t().running);
+
+    const chain = splitShellChain(trimmed);
+    let lastResult = { exitCode: 0 };
+
+    for (const step of chain) {
+      if (abortPipeline) break;
+      lastResult = await executeSingleCommand(step.cmd);
+      if (abortPipeline || lastResult.aborted) break;
+      if (step.op === '&&' && lastResult.exitCode !== 0) break;
+    }
+
+    if (!abortPipeline) {
+      setRunningUI(false);
+      if (lastResult.exitCode === 0) setStatus('done', t().exitOk);
+      else setStatus('error', t().exitCode(lastResult.exitCode));
+
+      if (lastResult.hasMetrics) {
+        updateMetrics(lastResult.elapsedMs, lastResult.peakMemoryBytes);
+      }
+      requestAnimationFrame(() => terminalCmdInputEl.focus());
+    }
+  }
+
+  // ---------------- RUN BUTTON ----------------
+  function toggleRunOrStop() {
+    if (state.isRunning) stopExecution(true);
+    else runCurrentLanguage();
+  }
+
+  function runCurrentLanguage() {
+    const redir = state.mode === 'stdin' ? ' < input.txt' : '';
+    const active = ws().activeFile;
+
+    let cmd;
+    if (active.endsWith('.py')) {
+      cmd = `python ${active}${redir}`;
+    } else if (/\.(cpp|cc|cxx)$/i.test(active)) {
+      cmd = `g++ ${active} && ./main.out${redir}`;
+    } else if (active.endsWith('.c')) {
+      cmd = `gcc ${active} && ./main.out${redir}`;
+    } else if (state.lang === 'cpp') {
+      cmd = `g++ main.cpp && ./main.out${redir}`;
+    } else if (state.lang === 'c') {
+      cmd = `gcc main.c && ./main.out${redir}`;
+    } else {
+      cmd = `python main.py${redir}`;
+    }
+
+    executeTerminalLine(cmd, { recordHistory: true });
+  }
+
+  // ---------------- TAB AUTOCOMPLETE ----------------
+  function handleShellAutocomplete() {
+    const val = terminalCmdInputEl.value;
+    const parts = val.split(/\s+/);
+    const last = parts[parts.length - 1] || '';
+
+    const dirItems = listDirEntries(ws().cwd);
+    const candidates = [
+      'python', 'python3', 'g++', 'gcc', 'ls', 'cd', 'pwd', 'mkdir',
+      'touch', 'echo', 'cat', 'rm', 'cp', 'mv', 'edit', 'clear', 'help',
+      ...dirItems.map((it) => (it.exec ? './' + it.name : it.isDir ? it.name + '/' : it.name)),
+    ];
+
+    const matches = candidates.filter((c) => c.startsWith(last));
+    if (matches.length === 1) {
+      parts[parts.length - 1] = matches[0];
+      terminalCmdInputEl.value = parts.join(' ') + (parts.length === 1 ? ' ' : '');
+    }
+  }
+
+  // ---------------- ZERO-DEPENDENCY ZIP ARCHIVER ----------------
+  const CRC32_TABLE = (() => {
+    const table = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) {
+        c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      }
+      table[i] = c >>> 0;
+    }
+    return table;
+  })();
+
+  function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) {
+      crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  function createZipBlob(fileEntries) {
+    const now = new Date();
+    const dosTime = ((now.getHours() & 0x1f) << 11) | ((now.getMinutes() & 0x3f) << 5) | ((now.getSeconds() >> 1) & 0x1f);
+    const dosDate = (((Math.max(1980, now.getFullYear()) - 1980) & 0x7f) << 9) | (((now.getMonth() + 1) & 0x0f) << 5) | (now.getDate() & 0x1f);
+
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    for (const entry of fileEntries) {
+      const nameBytes = textEncoder.encode(entry.path);
+      const dataBytes = textEncoder.encode(entry.content);
+      const checksum = crc32(dataBytes);
+
+      const localHeader = new ArrayBuffer(30 + nameBytes.length);
+      const lv = new DataView(localHeader);
+      lv.setUint32(0, 0x04034b50, true); // Local file header signature
+      lv.setUint16(4, 20, true); // Version needed
+      lv.setUint16(6, 0x0800, true); // UTF-8 filename flag
+      lv.setUint16(8, 0, true); // Compression: store (0)
+      lv.setUint16(10, dosTime, true);
+      lv.setUint16(12, dosDate, true);
+      lv.setUint32(14, checksum, true);
+      lv.setUint32(18, dataBytes.length, true);
+      lv.setUint32(22, dataBytes.length, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+      new Uint8Array(localHeader, 30).set(nameBytes);
+
+      localParts.push(new Uint8Array(localHeader), dataBytes);
+
+      const centralHeader = new ArrayBuffer(46 + nameBytes.length);
+      const cv = new DataView(centralHeader);
+      cv.setUint32(0, 0x02014b50, true); // Central directory signature
+      cv.setUint16(4, 20, true); // Version made by
+      cv.setUint16(6, 20, true); // Version needed
+      cv.setUint16(8, 0x0800, true); // UTF-8 flag
+      cv.setUint16(10, 0, true); // Compression: store
+      cv.setUint16(12, dosTime, true);
+      cv.setUint16(14, dosDate, true);
+      cv.setUint32(16, checksum, true);
+      cv.setUint32(20, dataBytes.length, true);
+      cv.setUint32(24, dataBytes.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      new Uint8Array(centralHeader, 46).set(nameBytes);
+
+      centralParts.push(new Uint8Array(centralHeader));
+      offset += localHeader.byteLength + dataBytes.length;
+    }
+
+    let centralSize = 0;
+    for (const part of centralParts) centralSize += part.length;
+
+    const eocd = new ArrayBuffer(22);
+    const ev = new DataView(eocd);
+    ev.setUint32(0, 0x06054b50, true); // End of central directory signature
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, fileEntries.length, true);
+    ev.setUint16(10, fileEntries.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, offset, true);
+    ev.setUint16(20, 0, true);
+
+    return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], { type: 'application/zip' });
+  }
+
+  function getExportableProjectFiles() {
+    const w = ws();
+    const mainFile = LANG_META[state.lang].file;
+
+    // Include input.txt only if it was actually used (edited, redirected, run in input mode, or referenced in code)
+    const codeRefsInput = Object.entries(w.files).some(
+      ([name, content]) => name !== 'input.txt' && typeof content === 'string' && content.includes('input.txt')
+    );
+    const shouldIncludeInput =
+      (w.inputUsed || codeRefsInput) &&
+      typeof w.files['input.txt'] === 'string' &&
+      w.files['input.txt'].trim().length > 0;
+
+    return Object.keys(w.files)
+      .filter((name) => (name === 'input.txt' ? shouldIncludeInput : true))
+      .sort((a, b) => {
+        if (a === mainFile) return -1;
+        if (b === mainFile) return 1;
+        return a.localeCompare(b);
+      });
+  }
+
+  function sanitizeProjectName(raw) {
+    const cleaned = (raw || '')
+      .trim()
+      .replace(/[\\/:*?"<>|]+/g, '-')
+      .replace(/^\.+|\.+$/g, '')
+      .replace(/\s+/g, '-');
+    return cleaned || `proginschool-${state.lang}`;
+  }
+
+  function renderProjectModalFilePreview() {
+    const folder = sanitizeProjectName(projectNameInputEl.value);
+    const files = getExportableProjectFiles();
+    projectFilesListEl.innerHTML = '';
+    for (const f of files) {
+      const li = document.createElement('li');
+      li.textContent = `${folder}/${f}`;
+      projectFilesListEl.appendChild(li);
+    }
+  }
+
+  function openProjectDownloadModal() {
+    closeAllPopovers();
+    projectNameInputEl.value = `proginschool-${state.lang}`;
+    renderProjectModalFilePreview();
+    projectModalEl.hidden = false;
+    requestAnimationFrame(() => {
+      projectNameInputEl.focus();
+      projectNameInputEl.select();
+    });
+  }
+
+  function closeProjectDownloadModal() {
+    projectModalEl.hidden = true;
+  }
+
+  function downloadProjectArchive(rawName) {
+    const folder = sanitizeProjectName(rawName);
+    const w = ws();
+    const files = getExportableProjectFiles();
+    const entries = files.map((f) => ({
+      path: `${folder}/${f}`,
+      content: w.files[f] || '',
+    }));
+
+    const blob = createZipBlob(entries);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${folder}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // ---------------- RESIZABLE SPLITTERS ----------------
+  function setupMainSplitter() {
+    let dragging = false;
+    const onPointerDown = (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      dragging = true;
+      mainSplitterEl.classList.add('is-dragging');
+      document.body.classList.add('is-resizing');
+      mainSplitterEl.setPointerCapture?.(e.pointerId);
+    };
+    const onPointerMove = (e) => {
+      if (!dragging) return;
+      const rect = workspaceEl.getBoundingClientRect();
+      let ratio = 54;
+      if (state.layout === 'side-right') ratio = ((e.clientX - rect.left) / rect.width) * 100;
+      else if (state.layout === 'side-left') ratio = ((rect.right - e.clientX) / rect.width) * 100;
+      else if (state.layout === 'stack-bottom') ratio = ((e.clientY - rect.top) / rect.height) * 100;
+      else if (state.layout === 'stack-top') ratio = ((rect.bottom - e.clientY) / rect.height) * 100;
+      state.splitMain = Math.min(78, Math.max(22, ratio));
+      applySplitRatios();
+      editor.refresh();
+    };
+    const onPointerUp = () => {
+      if (!dragging) return;
+      dragging = false;
+      mainSplitterEl.classList.remove('is-dragging');
+      document.body.classList.remove('is-resizing');
+      saveStorage('splitMain', state.splitMain.toFixed(1));
+      editor.refresh();
+    };
+    mainSplitterEl.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    mainSplitterEl.addEventListener('dblclick', () => {
+      state.splitMain = 54;
+      applySplitRatios();
+      saveStorage('splitMain', '54');
+      editor.refresh();
+    });
+  }
+
+  function setupStdinSplitter() {
+    let dragging = false;
+    const onPointerDown = (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      dragging = true;
+      stdinSplitterEl.classList.add('is-dragging');
+      document.body.classList.add('is-resizing');
+      stdinSplitterEl.setPointerCapture?.(e.pointerId);
+    };
+    const onPointerMove = (e) => {
+      if (!dragging) return;
+      const rect = ioAreaEl.getBoundingClientRect();
+      const isSideLayout = state.layout === 'side-right' || state.layout === 'side-left';
+      const ratio = isSideLayout
+        ? ((e.clientY - rect.top) / rect.height) * 100
+        : ((e.clientX - rect.left) / rect.width) * 100;
+      state.splitStdin = Math.min(62, Math.max(18, ratio));
+      applySplitRatios();
+    };
+    const onPointerUp = () => {
+      if (!dragging) return;
+      dragging = false;
+      stdinSplitterEl.classList.remove('is-dragging');
+      document.body.classList.remove('is-resizing');
+      saveStorage('splitStdin', state.splitStdin.toFixed(1));
+    };
+    stdinSplitterEl.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    stdinSplitterEl.addEventListener('dblclick', () => {
+      state.splitStdin = 34;
+      applySplitRatios();
+      saveStorage('splitStdin', '34');
+    });
+  }
+
+  // ---------------- EVENTS ----------------
+  langTriggerEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opening = langMenuEl.hidden;
+    closeAllPopovers();
+    if (opening) {
+      langMenuEl.hidden = false;
+      langTriggerEl.setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  langMenuEl.addEventListener('click', (e) => {
+    const opt = e.target.closest('[data-lang]');
+    if (!opt) return;
+    applyLang(opt.dataset.lang);
+    closeAllPopovers();
+  });
+
+  localeTriggerEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opening = localeMenuEl.hidden;
+    closeAllPopovers();
+    if (opening) {
+      localeMenuEl.hidden = false;
+      localeTriggerEl.setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  localeMenuEl.addEventListener('click', (e) => {
+    const opt = e.target.closest('[data-locale]');
+    if (!opt) return;
+    applyLocale(opt.dataset.locale);
+    closeAllPopovers();
+  });
+
+  fileTriggerEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opening = fileMenuEl.hidden;
+    closeAllPopovers();
+    if (opening) {
+      renderFileMenu();
+      fileMenuEl.hidden = false;
+      fileTriggerEl.setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  newFileBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeAllPopovers();
+    const defaultName = state.lang === 'python' ? 'utils.py' : state.lang === 'cpp' ? 'helper.h' : 'helper.h';
+    const input = window.prompt(t().newFilePrompt, defaultName);
+    if (!input || !input.trim()) return;
+    const clean = normalizePath(input.trim(), '');
+    if (!clean) return;
+    if (ws().files[clean] === undefined) vfsWriteFile(clean, '');
+    openFileInEditor(clean);
+    editor.focus();
+  });
+
+  uploadFileBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeAllPopovers();
+    fileUploadInputEl.value = '';
+    fileUploadInputEl.click();
+  });
+
+  fileUploadInputEl.addEventListener('change', async () => {
+    const files = Array.from(fileUploadInputEl.files || []);
+    if (files.length === 0) return;
+    let lastOpened = null;
+    for (const f of files) {
+      if (f.size > 512 * 1024) continue;
+      const text = await f.text();
+      const targetPath = ws().cwd ? `${ws().cwd}/${f.name}` : f.name;
+      const clean = normalizePath(targetPath, '');
+      vfsWriteFile(clean, text);
+      lastOpened = clean;
+    }
+    if (lastOpened) openFileInEditor(lastOpened);
+  });
+
+  helpBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opening = helpPopoverEl.hidden;
+    closeAllPopovers();
+    if (opening) {
+      helpPopoverEl.hidden = false;
+      helpBtn.setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  closeHelpBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeAllPopovers();
+  });
+
+  stdinHelpBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opening = stdinHelpPopoverEl.hidden;
+    closeAllPopovers();
+    if (opening) {
+      stdinHelpPopoverEl.hidden = false;
+      stdinHelpBtn.setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  closeStdinHelpBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeAllPopovers();
+  });
+
+  document.addEventListener('click', (e) => {
+    if (
+      !langDropdownEl.contains(e.target) &&
+      !localeDropdownEl.contains(e.target) &&
+      !fileDropdownEl.contains(e.target) &&
+      !helpWrapEl.contains(e.target) &&
+      !stdinHelpWrapEl.contains(e.target)
+    ) {
+      closeAllPopovers();
+    }
+  });
+
+  layoutSwitchEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-layout]');
+    if (btn) applyLayout(btn.dataset.layout);
+  });
+
+  modeSwitchEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-mode]');
+    if (btn) applyMode(btn.dataset.mode);
+  });
+
+  themeBtn.addEventListener('click', () => {
+    applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+  });
+
+  runBtn.addEventListener('click', toggleRunOrStop);
+
+  closeStdinBtn.addEventListener('click', () => applyMode('interactive'));
+
+  clearStdinBtn.addEventListener('click', () => {
+    stdinInputEl.value = '';
+    vfsWriteFile('input.txt', '');
+    ws().inputUsed = false;
+    persistWorkspace();
+    updateStdinMeta();
+    stdinInputEl.focus();
+  });
+
+  stdinInputEl.addEventListener('input', () => {
+    const w = ws();
+    w.files['input.txt'] = stdinInputEl.value;
+    w.inputUsed = stdinInputEl.value.trim().length > 0;
+    persistWorkspace();
+    updateStdinMeta();
+    if (w.activeFile === 'input.txt' && editor.getValue() !== stdinInputEl.value) {
+      suppressEditorChange = true;
+      editor.setValue(stdinInputEl.value);
+      suppressEditorChange = false;
+    }
+  });
+
+  clearConsoleBtn.addEventListener('click', clearConsole);
+
+  resetCodeBtn.addEventListener('click', () => {
+    if (ws().activeFile === LANG_META[state.lang].file) {
+      editor.setValue(TEMPLATES[state.lang]);
+      editor.focus();
+    }
+  });
+
+  clearCodeBtn.addEventListener('click', () => {
+    editor.setValue('');
+    editor.focus();
+  });
+
+  copyCodeBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(editor.getValue());
+      copyCodeBtn.classList.add('is-copied');
+      copyCodeBtn.title = t().copied;
+      setTimeout(() => {
+        copyCodeBtn.classList.remove('is-copied');
+        copyCodeBtn.title = t().copyTitle;
+      }, 1200);
+    } catch {
+      // ignore
+    }
+  });
+
+  downloadCodeBtn.addEventListener('click', () => {
+    const filePath = ws().activeFile || LANG_META[state.lang].file;
+    const filename = filePath.split('/').pop() || 'code.txt';
+    const blob = new Blob([editor.getValue()], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  downloadProjectBtn.addEventListener('click', openProjectDownloadModal);
+  menuDownloadProjectBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openProjectDownloadModal();
+  });
+
+  closeProjectModalBtn.addEventListener('click', closeProjectDownloadModal);
+  cancelProjectModalBtn.addEventListener('click', closeProjectDownloadModal);
+  projectModalEl.addEventListener('click', (e) => {
+    if (e.target === projectModalEl) closeProjectDownloadModal();
+  });
+
+  projectNameInputEl.addEventListener('input', renderProjectModalFilePreview);
+
+  projectModalFormEl.addEventListener('submit', (e) => {
+    e.preventDefault();
+    downloadProjectArchive(projectNameInputEl.value);
+    closeProjectDownloadModal();
+  });
+
+  zoomOutBtn.addEventListener('click', () => applyZoom(state.zoom - 10));
+  zoomInBtn.addEventListener('click', () => applyZoom(state.zoom + 10));
+  zoomResetBtn.addEventListener('click', () => applyZoom(100));
+
+  termZoomOutBtn.addEventListener('click', () => applyTermZoom(state.termZoom - 10));
+  termZoomInBtn.addEventListener('click', () => applyTermZoom(state.termZoom + 10));
+  termZoomResetBtn.addEventListener('click', () => applyTermZoom(100));
+
+  terminalCmdInputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const cmd = terminalCmdInputEl.value;
+      terminalCmdInputEl.value = '';
+      executeTerminalLine(cmd);
+    } else if (e.key === 'ArrowUp') {
+      if (state.cmdHistory.length === 0) return;
+      e.preventDefault();
+      state.historyIdx = Math.max(0, state.historyIdx - 1);
+      terminalCmdInputEl.value = state.cmdHistory[state.historyIdx] || '';
+    } else if (e.key === 'ArrowDown') {
+      if (state.cmdHistory.length === 0) return;
+      e.preventDefault();
+      state.historyIdx = Math.min(state.cmdHistory.length, state.historyIdx + 1);
+      terminalCmdInputEl.value = state.cmdHistory[state.historyIdx] || '';
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      handleShellAutocomplete();
+    } else if (e.key === 'l' && e.ctrlKey) {
+      e.preventDefault();
+      clearConsole();
+    }
+  });
+
+  consoleBodyEl.addEventListener('click', (e) => {
+    if (e.target.closest('a, button')) return;
+    const sel = window.getSelection();
+    if (sel && sel.toString().length > 0) return;
+    if (state.waitingInput && activeInlineInputEl) {
+      activeInlineInputEl.focus();
+    } else if (!state.isRunning) {
+      terminalCmdInputEl.focus();
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeAllPopovers();
+      closeProjectDownloadModal();
+    } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      toggleRunOrStop();
+    }
+  });
+
+  window.addEventListener('resize', () => editor.refresh());
+
+  // ---------------- INIT ----------------
+  applyTheme(state.theme);
+  applyLayout(state.layout);
+  applyZoom(state.zoom);
+  applyTermZoom(state.termZoom);
+  syncLangIndicator(state.lang);
+  openFileInEditor(ws().activeFile);
+  stdinInputEl.value = ws().files['input.txt'] || '';
+  applyMode(state.mode);
+  applyLocale(state.locale);
+  updatePs1Path();
+  setupMainSplitter();
+  setupStdinSplitter();
+
+  if (hasSAB) {
+    setTimeout(() => {
+      if (!cppWorker) {
+        try {
+          const w = getOrCreateWorker('cpp');
+          w.postMessage({ type: 'init', sab: sharedBuffer });
+        } catch {
+          // ignore
+        }
+      }
+    }, 600);
+  }
+})();
