@@ -1,0 +1,52 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android/**'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Build & sign proginschool.apk
+        run: |
+          chmod +x android/build-apk.sh
+          ./android/build-apk.sh
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: proginschool-apk
+          path: android/dist/proginschool.apk
+          retention-days: 90
+
+      - name: Publish APK to GitHub Release (apk-latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: proginschool (Android APK)
+          body: |
+            Повноекранна Android-оболонка (WebView) для **proginschool** (`https://proginschool.github.io/code/`).
+
+            - Автоматично підвантажує всі оновлення веб-сайту онлайн.
+            - Повноекранний режим (Immersive Fullscreen) для планшетів та смартфонів.
+            - Підтримка завантаження файлів, експорту `.zip` у папку `Downloads`, адаптація під екранну клавіатуру та вимкнення автозаповнення паролів/карток у терміналі.
+          files: android/dist/proginschool.apk
+          make_latest: true

@@ -2511,6 +2511,30 @@ int main() {
     projectModalEl.hidden = true;
   }
 
+  function triggerBlobDownload(blob, filename, mimeType) {
+    // Native Android APK WebView bridge: save directly to device Downloads/ folder
+    if (window.AndroidIDE && typeof window.AndroidIDE.saveBase64File === 'function') {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const result = typeof reader.result === 'string' ? reader.result : '';
+        const comma = result.indexOf(',');
+        const b64 = comma >= 0 ? result.slice(comma + 1) : result;
+        window.AndroidIDE.saveBase64File(filename, b64, mimeType || 'application/octet-stream');
+      };
+      reader.readAsDataURL(blob);
+      return;
+    }
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   function downloadProjectArchive(rawName) {
     const folder = sanitizeProjectName(rawName);
     const w = ws();
@@ -2521,14 +2545,7 @@ int main() {
     }));
 
     const blob = createZipBlob(entries);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${folder}.zip`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    triggerBlobDownload(blob, `${folder}.zip`, 'application/zip');
   }
 
   // ---------------- RESIZABLE SPLITTERS ----------------
@@ -2790,14 +2807,7 @@ int main() {
     const filePath = ws().activeFile || LANG_META[state.lang].file;
     const filename = filePath.split('/').pop() || 'code.txt';
     const blob = new Blob([editor.getValue()], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    triggerBlobDownload(blob, filename, 'text/plain');
   });
 
   downloadProjectBtn.addEventListener('click', openProjectDownloadModal);

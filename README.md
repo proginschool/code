@@ -21,7 +21,8 @@
    - [Віртуальні файли, директорії та експорт проєкту (.zip)](#віртуальні-файли-директорії-та-експорт-проєкту-zip)
    - [Гарячі клавіші](#гарячі-клавіші)
 6. [Обмеження браузерних рантаймів](#обмеження-браузерних-рантаймів)
-7. [Локальний запуск та розгортання на GitHub Pages](#локальний-запуск-та-розгортання-на-github-pages)
+7. [Android-додаток (повноекранна APK-оболонка)](#android-додаток-повноекранна-apk-оболонка)
+8. [Локальний запуск та розгортання на GitHub Pages](#локальний-запуск-та-розгортання-на-github-pages)
 
 ---
 
@@ -134,8 +135,16 @@ flowchart TB
 ├── app.js                      # Контролер IDE: CodeMirror, VFS, термінальний шел, ZIP-архіватор, i18n
 ├── coi-serviceworker.js        # Service Worker для Cross-Origin Isolation на GitHub Pages
 ├── assets/
+│   ├── icon-512.png            # Квадратна іконка додатка (PWA / Android)
 │   ├── logo-light.png          # Логотип {PROGINSCHOOL} для світлої теми
 │   └── logo-dark.png           # Адаптований логотип {PROGINSCHOOL} для темної теми
+├── android/
+│   ├── AndroidManifest.xml     # Маніфест повноекранної Android WebView-оболонки
+│   ├── build-apk.sh            # Скрипт прямої збірки та підпису APK через Android SDK
+│   ├── res/                    # Іконки (mdpi–xxxhdpi), ресурси та повноекранна тема
+│   └── src/org/proginschool/code/MainActivity.java
+├── .github/workflows/
+│   └── build-apk.yml           # Автоматична збірка та публікація proginschool.apk у GitHub Releases
 ├── vendor/
 │   └── JSCPP.es5.min.js        # Локальна збірка C/C++ інтерпретатора JSCPP v2.0.9
 ├── workers/
@@ -326,6 +335,37 @@ gcc main.c && ./main.out
    - Обсяг збережених файлів обмежений квотою `localStorage` браузера (зазвичай ~5 МБ на домен) і призначений для навчальних програм та невеликих текстових тестових файлів.
 5. **Протокол запуску:**
    - Для повноцінного інтерактивного вводу (`SharedArrayBuffer`) сторінку потрібно відкривати через **HTTPS** (GitHub Pages) або **`http://localhost`**, а не напряму через `file://`.
+
+---
+
+## Android-додаток (повноекранна APK-оболонка)
+
+У репозиторії підготовлено легку нативну Android-оболонку (`android/`), яка відкриває онлайн-версію **ProgInSchool code** (`https://proginschool.github.io/code/`) у справжньому повноекранному режимі (**Immersive Fullscreen**) без системної адресної панелі браузера.
+
+### Особливості Android-оболонки
+- **Завжди актуальна версія:** усі оновлення веб-сайту автоматично підвантажуються онлайн без перевстановлення APK.
+- **Справжній повний екран для планшетів і телефонів:** ховає статус-бар і навігаційну панель (`WindowInsetsController` на Android 11+ та `IMMERSIVE_STICKY` на Android 7–10), підтримує портретну й альбомну орієнтацію без перезавантаження сторінки та тримає екран увімкненим під час демонстрацій (`FLAG_KEEP_SCREEN_ON`).
+- **Коректна робота з клавіатурою та без зайвих підказок:** `WebView` автоматично підлаштовується над екранною клавіатурою (`WindowInsets.Type.ime()`) і вимикає системне автозаповнення паролів/карток (`IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS`).
+- **Нативне завантаження та збереження файлів:** підтримує вибір локальних файлів (`onShowFileChooser`), діалоги створення файлів (`onJsPrompt`) та збереження окремих файлів і `.zip`-проєктів прямо в системну папку `Downloads/` через `AndroidIDE`-міст (`MediaStore.Downloads`).
+- **Автономний екран помилки мережі:** за відсутності інтернету показує охайне повідомлення з кнопкою **Оновити / Retry**.
+
+### Як отримати готовий файл `proginschool.apk`
+
+У проєкті налаштовано автоматичний **GitHub Actions workflow** (`.github/workflows/build-apk.yml`), який використовує попередньо встановлений Android SDK на серверах GitHub і збирає підписаний `proginschool.apk` (~80–100 КБ) автоматично після пушу в `main` (або вручну через вкладку **Actions → Build Android APK → Run workflow**):
+
+1. Після пушу відкрийте вкладку **Releases** у репозиторії GitHub — там автоматично з'явиться реліз **proginschool (Android APK)** із файлом `proginschool.apk` (пряме посилання: `https://github.com/proginschool/code/releases/latest/download/proginschool.apk`).
+2. Завантажте `proginschool.apk` на планшет або телефон Android та встановіть (за потреби дозвольте встановлення з невідомих джерел для браузера/файлового менеджера).
+
+> **Зміна URL сайту:** якщо ви підключите власний домен (наприклад, `https://code.proginschool.org`), оновіть константу `APP_URL` у файлі [`android/src/org/proginschool/code/MainActivity.java`](./android/src/org/proginschool/code/MainActivity.java) та запуште зміну — GitHub Actions автоматично пересобере APK.
+
+### Локальна збірка APK (якщо встановлено JDK 17 і Android SDK)
+
+```bash
+export ANDROID_HOME=/path/to/android-sdk
+chmod +x android/build-apk.sh
+./android/build-apk.sh
+# Готовий підписаний файл: android/dist/proginschool.apk
+```
 
 ---
 
