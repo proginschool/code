@@ -25,20 +25,26 @@
 
 /* ---------------- LIGHT THEME (DEFAULT — ProgInSchool) ---------------- */
 [data-theme="light"] {
-  --bg-app: #f3f5f9;
+  --bg-app: #dfe6f2;
   --bg-topbar: #ffffff;
   --bg-pane: #ffffff;
-  --bg-pane-header: #f8f9fc;
-  --bg-pane-footer: #f8f9fc;
-  --bg-terminal: #fcfdfe;
-  --bg-elevated: #eef1f6;
-  --bg-hover: rgba(43, 79, 158, 0.07);
-  --bg-active-pill: rgba(70, 72, 184, 0.11);
+  --bg-pane-header: #e4ebf6;
+  --bg-pane-footer: #ecf1f9;
+  --bg-terminal: #f7f9fd;
+  --bg-stdin: #f9fbfe;
+  --bg-elevated: #eef2f8;
+  --bg-mode-switch: #d7e0ef;
+  --bg-hover: rgba(43, 79, 158, 0.09);
+  --bg-active-pill: rgba(55, 71, 166, 0.13);
   --bg-menu: #ffffff;
 
-  --border-subtle: #dfe4ee;
-  --border-strong: #c5cedd;
-  --border-focus: #4648b8;
+  --border-subtle: #d3dce9;
+  --border-header: #c1cee2;
+  --border-pane: #b8c5dc;
+  --border-strong: #b4c1d8;
+  --border-splitter: #95a7c5;
+  --border-focus: #3747a6;
+  --pane-shadow: 0 2px 6px rgba(30, 41, 59, 0.08);
 
   --text-primary: #1e293b;
   --text-secondary: #475569;
@@ -84,20 +90,26 @@
 
 /* ---------------- DARK THEME (Classic Hardcore) ---------------- */
 [data-theme="dark"] {
-  --bg-app: #0e1116;
+  --bg-app: #0c0f15;
   --bg-topbar: #131720;
   --bg-pane: #161b24;
-  --bg-pane-header: #1a202c;
-  --bg-pane-footer: #141923;
-  --bg-terminal: #0d1017;
+  --bg-pane-header: #1e2636;
+  --bg-pane-footer: #151b26;
+  --bg-terminal: #0e121a;
+  --bg-stdin: #121722;
   --bg-elevated: #1e2533;
-  --bg-hover: rgba(148, 163, 184, 0.1);
-  --bg-active-pill: rgba(92, 107, 192, 0.18);
+  --bg-mode-switch: #141923;
+  --bg-hover: rgba(148, 163, 184, 0.12);
+  --bg-active-pill: rgba(92, 107, 192, 0.2);
   --bg-menu: #181e29;
 
   --border-subtle: #252d3d;
-  --border-strong: #354056;
+  --border-header: #2f3a4f;
+  --border-pane: #303b50;
+  --border-strong: #3b4861;
+  --border-splitter: #47556f;
   --border-focus: #5a67c9;
+  --pane-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
 
   --text-primary: #e6ebf4;
   --text-secondary: #98a4b8;
@@ -213,7 +225,7 @@ html.is-zen-fullscreen .brand-logo {
   gap: 10px;
   padding: 0 12px;
   background: var(--bg-topbar);
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-header);
   user-select: none;
   z-index: 30;
 }
@@ -746,8 +758,8 @@ html.is-presentation-mode .workspace[data-layout="side-right"] .pane-stdin .pane
 .splitter::after {
   content: '';
   border-radius: 999px;
-  background: var(--border-strong);
-  opacity: 0.45;
+  background: var(--border-splitter);
+  opacity: 0.72;
   transition: all var(--transition-fast);
 }
 
@@ -761,7 +773,7 @@ html.is-presentation-mode .workspace[data-layout="side-right"] .pane-stdin .pane
 .workspace[data-layout="side-left"] > .splitter,
 .workspace[data-layout="stack-bottom"] .splitter-sub,
 .workspace[data-layout="stack-top"] .splitter-sub {
-  width: 8px;
+  width: 10px;
   cursor: col-resize;
 }
 
@@ -769,15 +781,15 @@ html.is-presentation-mode .workspace[data-layout="side-right"] .pane-stdin .pane
 .workspace[data-layout="side-left"] > .splitter::after,
 .workspace[data-layout="stack-bottom"] .splitter-sub::after,
 .workspace[data-layout="stack-top"] .splitter-sub::after {
-  width: 3px;
-  height: 32px;
+  width: 4px;
+  height: 40px;
 }
 
 .workspace[data-layout="stack-bottom"] > .splitter,
 .workspace[data-layout="stack-top"] > .splitter,
 .workspace[data-layout="side-right"] .splitter-sub,
 .workspace[data-layout="side-left"] .splitter-sub {
-  height: 8px;
+  height: 10px;
   cursor: row-resize;
 }
 
@@ -785,8 +797,8 @@ html.is-presentation-mode .workspace[data-layout="side-right"] .pane-stdin .pane
 .workspace[data-layout="stack-top"] > .splitter::after,
 .workspace[data-layout="side-right"] .splitter-sub::after,
 .workspace[data-layout="side-left"] .splitter-sub::after {
-  height: 3px;
-  width: 32px;
+  height: 4px;
+  width: 40px;
 }
 
 .splitter[hidden],
@@ -799,10 +811,11 @@ body.is-resizing { user-select: none; }
   display: flex;
   flex-direction: column;
   background: var(--bg-pane);
-  border: 1px solid var(--border-subtle);
+  border: 1.5px solid var(--border-pane);
   border-radius: var(--radius-lg);
+  box-shadow: var(--pane-shadow);
   overflow: hidden;
-  transition: border-color var(--transition-fast);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .pane:focus-within { border-color: var(--border-focus); }
@@ -816,7 +829,7 @@ body.is-resizing { user-select: none; }
   gap: 8px;
   padding: 0 10px;
   background: var(--bg-pane-header);
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-header);
   user-select: none;
 }
 
@@ -893,7 +906,7 @@ body.is-resizing { user-select: none; }
   gap: 8px;
   padding: 0 10px;
   background: var(--bg-pane-footer);
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--border-header);
   font-size: 11.5px;
   color: var(--text-muted);
   user-select: none;
@@ -1191,6 +1204,10 @@ body.is-resizing { user-select: none; }
 .cm-atom { color: var(--cm-number) !important; }
 
 /* ---------------- INPUT DATA BLOCK ---------------- */
+.pane-stdin {
+  background: var(--bg-stdin);
+}
+
 .stdin-textarea {
   flex: 1;
   width: 100%;
@@ -1199,7 +1216,7 @@ body.is-resizing { user-select: none; }
   border: none;
   outline: none;
   padding: 10px 12px;
-  background: transparent;
+  background: var(--bg-stdin);
   color: var(--text-primary);
   font-family: var(--font-mono);
   font-size: var(--term-font-size);
@@ -1214,8 +1231,8 @@ body.is-resizing { user-select: none; }
   align-items: center;
   padding: 2px;
   border-radius: 6px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
+  background: var(--bg-mode-switch);
+  border: 1px solid var(--border-header);
   gap: 2px;
 }
 
