@@ -1572,13 +1572,13 @@ int main() {
   function getOrCreateWorker(langKey) {
     if (langKey === 'python') {
       if (!pyWorker) {
-        pyWorker = new Worker('./workers/py-worker.js');
+        pyWorker = new Worker('./workers/py-worker.js?v=7');
         bindWorkerEvents(pyWorker, 'python');
       }
       return pyWorker;
     }
     if (!cppWorker) {
-      cppWorker = new Worker('./workers/cpp-worker.js');
+      cppWorker = new Worker('./workers/cpp-worker.js?v=7');
       bindWorkerEvents(cppWorker, 'cpp');
     }
     return cppWorker;

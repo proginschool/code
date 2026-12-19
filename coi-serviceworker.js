@@ -9,8 +9,17 @@ if (typeof window === 'undefined') {
       return;
     }
 
+    const isSameOriginAsset =
+      req.method === 'GET' &&
+      req.mode !== 'navigate' &&
+      new URL(req.url).origin === self.location.origin;
+
+    const fetchPromise = isSameOriginAsset
+      ? fetch(req.url, { cache: 'no-cache', credentials: req.credentials })
+      : fetch(req);
+
     event.respondWith(
-      fetch(req)
+      fetchPromise
         .then((response) => {
           if (response.status === 0) {
             return response;
