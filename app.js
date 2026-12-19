@@ -922,11 +922,31 @@ int main() {
       updatePresentationUI();
       applyZoom(140, { persist: false });
       applyTermZoom(140, { persist: false });
+
+      // Automatically enter fullscreen when starting Presentation Mode
+      if (!isFullscreenActive()) {
+        const el = document.documentElement;
+        const req = el.requestFullscreen || el.webkitRequestFullscreen;
+        if (req && document.fullscreenEnabled !== false) {
+          Promise.resolve(req.call(el))
+            .then(() => updateFullscreenUI())
+            .catch(() => {});
+        }
+      }
     } else {
       state.presentationMode = false;
       updatePresentationUI();
       applyZoom(state.savedZoomBeforePres ?? 100, { persist: false });
       applyTermZoom(state.savedTermZoomBeforePres ?? 100, { persist: false });
+
+      // Automatically exit fullscreen when leaving Presentation Mode
+      const nativeFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      if (nativeFs) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) exit.call(document).catch?.(() => {});
+      }
+      htmlEl.classList.remove('is-zen-fullscreen');
+      updateFullscreenUI();
     }
     requestAnimationFrame(() => editor.refresh());
   }
@@ -1572,13 +1592,13 @@ int main() {
   function getOrCreateWorker(langKey) {
     if (langKey === 'python') {
       if (!pyWorker) {
-        pyWorker = new Worker('./workers/py-worker.js?v=7');
+        pyWorker = new Worker('./workers/py-worker.js?v=8');
         bindWorkerEvents(pyWorker, 'python');
       }
       return pyWorker;
     }
     if (!cppWorker) {
-      cppWorker = new Worker('./workers/cpp-worker.js?v=7');
+      cppWorker = new Worker('./workers/cpp-worker.js?v=8');
       bindWorkerEvents(cppWorker, 'cpp');
     }
     return cppWorker;

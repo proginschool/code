@@ -518,7 +518,16 @@ html.is-zen-fullscreen .brand-logo {
 html.is-presentation-mode #presentationBtn .icon-pres-enter { display: none; }
 html.is-presentation-mode #presentationBtn .icon-pres-exit { display: block; }
 
-/* ---------------- PRESENTATION MODE (140% Scale, Minimal Chrome) ---------------- */
+/* ---------------- PRESENTATION MODE (130% Page UI + 140% Code/Terminal + Fullscreen) ---------------- */
+html.is-presentation-mode {
+  --pane-header-h: 47px;
+  --pane-footer-h: 36px;
+}
+
+html.is-presentation-mode body {
+  font-size: 17.5px;
+}
+
 html.is-presentation-mode .topbar {
   position: fixed;
   top: calc(10px + env(safe-area-inset-top, 0px));
@@ -526,8 +535,8 @@ html.is-presentation-mode .topbar {
   width: auto;
   height: auto;
   min-height: 0;
-  padding: 3px;
-  gap: 4px;
+  padding: 4px;
+  gap: 5px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--bg-topbar);
@@ -548,18 +557,23 @@ html.is-presentation-mode #fullscreenBtn {
 html.is-presentation-mode .topbar-center,
 html.is-presentation-mode .topbar-right {
   width: auto;
-  gap: 4px;
+  gap: 5px;
   padding: 0;
   margin: 0;
   border: none;
 }
 
 html.is-presentation-mode .btn-run {
-  width: 30px;
-  height: 28px;
+  width: 38px;
+  height: 36px;
   padding: 0;
   justify-content: center;
   border-radius: var(--radius-sm);
+}
+
+html.is-presentation-mode .btn-run svg {
+  width: 16px;
+  height: 16px;
 }
 
 html.is-presentation-mode .btn-run .run-label {
@@ -567,11 +581,16 @@ html.is-presentation-mode .btn-run .run-label {
 }
 
 html.is-presentation-mode #presentationBtn {
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--radius-sm);
   border-color: transparent;
   background: transparent;
+}
+
+html.is-presentation-mode #presentationBtn svg {
+  width: 18px;
+  height: 18px;
 }
 
 html.is-presentation-mode #presentationBtn:hover {
@@ -580,7 +599,62 @@ html.is-presentation-mode #presentationBtn:hover {
 }
 
 html.is-presentation-mode .workspace {
-  padding: 6px;
+  padding: 8px;
+}
+
+html.is-presentation-mode .pane-header {
+  padding: 0 14px;
+}
+
+html.is-presentation-mode .pane-title,
+html.is-presentation-mode .file-trigger {
+  font-size: 15.5px;
+  height: 34px;
+}
+
+html.is-presentation-mode .file-icon {
+  width: 16px;
+  height: 16px;
+}
+
+html.is-presentation-mode .pane-file-hint,
+html.is-presentation-mode .pane-meta {
+  font-size: 14px;
+}
+
+html.is-presentation-mode .mode-btn,
+html.is-presentation-mode .mini-btn {
+  font-size: 15px;
+  padding: 4px 11px;
+}
+
+html.is-presentation-mode .pane-footer {
+  padding: 0 14px;
+  font-size: 15px;
+}
+
+html.is-presentation-mode .footer-item,
+html.is-presentation-mode .status-inline,
+html.is-presentation-mode .metric-label,
+html.is-presentation-mode .metric-val,
+html.is-presentation-mode .zoom-val {
+  font-size: 14.5px;
+}
+
+html.is-presentation-mode .zoom-val {
+  min-width: 48px;
+  height: 25px;
+}
+
+html.is-presentation-mode .zoom-btn {
+  width: 25px;
+  height: 25px;
+  font-size: 17px;
+}
+
+html.is-presentation-mode .status-dot {
+  width: 8.5px;
+  height: 8.5px;
 }
 
 html.is-presentation-mode .pane-editor .pane-actions,
@@ -590,13 +664,13 @@ html.is-presentation-mode #stdinHelpBtn {
 }
 
 html.is-presentation-mode .pane-editor .pane-header {
-  padding-right: 84px;
+  padding-right: 102px;
 }
 
 html.is-presentation-mode .workspace[data-layout="side-right"] .pane-console .pane-header,
 html.is-presentation-mode .workspace[data-layout="stack-top"] .pane-console .pane-header,
 html.is-presentation-mode .workspace[data-layout="side-right"] .pane-stdin .pane-header {
-  padding-right: 84px;
+  padding-right: 102px;
 }
 
 /* ---------------- WORKSPACE & 4 LAYOUTS ---------------- */
