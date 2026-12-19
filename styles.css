@@ -514,6 +514,91 @@ html.is-zen-fullscreen .brand-logo {
 #fullscreenBtn.is-fullscreen .icon-fs-enter { display: none; }
 #fullscreenBtn.is-fullscreen .icon-fs-exit { display: block; }
 
+#presentationBtn .icon-pres-exit { display: none; }
+html.is-presentation-mode #presentationBtn .icon-pres-enter { display: none; }
+html.is-presentation-mode #presentationBtn .icon-pres-exit { display: block; }
+
+/* ---------------- PRESENTATION MODE (140% Scale, Minimal Chrome) ---------------- */
+html.is-presentation-mode .topbar {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  right: calc(14px + env(safe-area-inset-right, 0px));
+  width: auto;
+  height: auto;
+  min-height: 0;
+  padding: 3px;
+  gap: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-topbar);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+  z-index: 45;
+}
+
+html.is-presentation-mode .topbar-left,
+html.is-presentation-mode .layout-group,
+html.is-presentation-mode .topbar-right .divider-v,
+html.is-presentation-mode #localeDropdown,
+html.is-presentation-mode #appHelpBtn,
+html.is-presentation-mode #themeBtn,
+html.is-presentation-mode #fullscreenBtn {
+  display: none !important;
+}
+
+html.is-presentation-mode .topbar-center,
+html.is-presentation-mode .topbar-right {
+  width: auto;
+  gap: 4px;
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+
+html.is-presentation-mode .btn-run {
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+}
+
+html.is-presentation-mode .btn-run .run-label {
+  display: none;
+}
+
+html.is-presentation-mode #presentationBtn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  border-color: transparent;
+  background: transparent;
+}
+
+html.is-presentation-mode #presentationBtn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+html.is-presentation-mode .workspace {
+  padding: 6px;
+}
+
+html.is-presentation-mode .pane-editor .pane-actions,
+html.is-presentation-mode #helpBtn,
+html.is-presentation-mode #stdinHelpBtn {
+  display: none !important;
+}
+
+html.is-presentation-mode .pane-editor .pane-header {
+  padding-right: 84px;
+}
+
+html.is-presentation-mode .workspace[data-layout="side-right"] .pane-console .pane-header,
+html.is-presentation-mode .workspace[data-layout="stack-top"] .pane-console .pane-header,
+html.is-presentation-mode .workspace[data-layout="side-right"] .pane-stdin .pane-header {
+  padding-right: 84px;
+}
+
 /* ---------------- WORKSPACE & 4 LAYOUTS ---------------- */
 .workspace {
   flex: 1;

@@ -153,6 +153,8 @@ int main() {
       themeTitle: 'Змінити тему (світла / темна)',
       fullscreenEnterTitle: 'На весь екран',
       fullscreenExitTitle: 'Вийти з повноекранного режиму',
+      presentationEnterTitle: 'Режим презентації (140%)',
+      presentationExitTitle: 'Вийти з режиму презентації',
       appHelpTitle: 'Довідка по середовищу',
       appHelpOverview: [
         ['Мови та файли', 'Оберіть Python, C++ або C у верхньому списку — кожна мова має власний ізольований проєкт. Натисніть на назву файлу в редакторі, щоб створювати, завантажувати файли або експортувати проєкт у .zip.'],
@@ -298,6 +300,8 @@ int main() {
       themeTitle: 'Toggle theme (Light / Dark)',
       fullscreenEnterTitle: 'Fullscreen',
       fullscreenExitTitle: 'Exit fullscreen',
+      presentationEnterTitle: 'Presentation mode (140%)',
+      presentationExitTitle: 'Exit presentation mode',
       appHelpTitle: 'IDE Quick Guide',
       appHelpOverview: [
         ['Languages & Files', 'Select Python, C++, or C from the top dropdown — each language has its own isolated workspace. Click the filename in the editor to create/upload files or export the project as a .zip archive.'],
@@ -431,6 +435,7 @@ int main() {
   const runLabelEl = document.getElementById('runLabel');
   const appHelpBtn = document.getElementById('appHelpBtn');
   const themeBtn = document.getElementById('themeBtn');
+  const presentationBtn = document.getElementById('presentationBtn');
   const fullscreenBtn = document.getElementById('fullscreenBtn');
   const metaThemeColorEl = document.getElementById('metaThemeColor');
   const resetCodeBtn = document.getElementById('resetCodeBtn');
@@ -560,6 +565,9 @@ int main() {
     splitMain: parseFloat(loadStorage('splitMain', '56')) || 56,
     splitStdin: parseFloat(loadStorage('splitStdin', '34')) || 34,
     workspaces: loadWorkspaces(),
+    presentationMode: false,
+    savedZoomBeforePres: null,
+    savedTermZoomBeforePres: null,
     isRunning: false,
     waitingInput: false,
     cmdHistory: [],
@@ -871,6 +879,7 @@ int main() {
     newFileLabelEl.textContent = d.newFile;
     uploadFileLabelEl.textContent = d.uploadFile;
     themeBtn.title = d.themeTitle;
+    updatePresentationUI();
     updateFullscreenUI();
     mainSplitterEl.title = d.splitterTitle;
     zoomResetBtn.title = d.zoomResetTitle;
@@ -892,6 +901,34 @@ int main() {
 
     if (!state.isRunning) syncIdleRuntimeStatus();
     updateStdinMeta();
+  }
+
+  function updatePresentationUI() {
+    const active = state.presentationMode;
+    const d = t();
+    htmlEl.classList.toggle('is-presentation-mode', active);
+    presentationBtn.setAttribute('aria-pressed', String(active));
+    const label = active ? d.presentationExitTitle : d.presentationEnterTitle;
+    presentationBtn.title = label;
+    presentationBtn.setAttribute('aria-label', label);
+  }
+
+  function togglePresentationMode() {
+    closeAllPopovers();
+    if (!state.presentationMode) {
+      state.savedZoomBeforePres = state.zoom;
+      state.savedTermZoomBeforePres = state.termZoom;
+      state.presentationMode = true;
+      updatePresentationUI();
+      applyZoom(140, { persist: false });
+      applyTermZoom(140, { persist: false });
+    } else {
+      state.presentationMode = false;
+      updatePresentationUI();
+      applyZoom(state.savedZoomBeforePres ?? 100, { persist: false });
+      applyTermZoom(state.savedTermZoomBeforePres ?? 100, { persist: false });
+    }
+    requestAnimationFrame(() => editor.refresh());
   }
 
   function isFullscreenActive() {
@@ -1096,18 +1133,18 @@ int main() {
     requestAnimationFrame(() => editor.refresh());
   }
 
-  function applyZoom(zoomPct) {
+  function applyZoom(zoomPct, { persist = true } = {}) {
     state.zoom = Math.min(180, Math.max(70, Math.round(zoomPct / 10) * 10));
-    saveStorage('zoom', String(state.zoom));
+    if (persist) saveStorage('zoom', String(state.zoom));
     const px = ((13.5 * state.zoom) / 100).toFixed(2);
     document.documentElement.style.setProperty('--editor-font-size', px + 'px');
     zoomResetBtn.textContent = state.zoom + '%';
     requestAnimationFrame(() => editor.refresh());
   }
 
-  function applyTermZoom(zoomPct) {
+  function applyTermZoom(zoomPct, { persist = true } = {}) {
     state.termZoom = Math.min(180, Math.max(70, Math.round(zoomPct / 10) * 10));
-    saveStorage('termZoom', String(state.termZoom));
+    if (persist) saveStorage('termZoom', String(state.termZoom));
     const px = ((13 * state.termZoom) / 100).toFixed(2);
     document.documentElement.style.setProperty('--term-font-size', px + 'px');
     termZoomResetBtn.textContent = state.termZoom + '%';
@@ -2739,6 +2776,7 @@ int main() {
     applyTheme(state.theme === 'dark' ? 'light' : 'dark');
   });
 
+  presentationBtn.addEventListener('click', togglePresentationMode);
   fullscreenBtn.addEventListener('click', toggleFullscreen);
   document.addEventListener('fullscreenchange', () => {
     updateFullscreenUI();
