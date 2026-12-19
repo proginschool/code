@@ -156,7 +156,7 @@ int main() {
         {
           title: 'Запуск і компіляція',
           items: [
-            ['python main.py [аргументи]', 'Запускає Python-скрипт. Передані аргументи (напр. --name Alex -n 5) доступні через sys.argv та argparse. Підтримуються бібліотеки numpy, pandas, matplotlib.'],
+            ['python main.py [аргументи]', 'Запускає Python-скрипт. Передані аргументи (напр. --name Alex -n 5) доступні через sys.argv та argparse. Підтримуються бібліотеки requests (HTTP API), numpy, pandas, matplotlib.'],
             ['g++ main.cpp', 'Компілює C++ код і створює виконуваний файл main.out за замовчуванням.'],
             ['g++ main.cpp -o app', 'Компілює C++ код у виконуваний файл із заданим ім’ям app (прапор -o задає назву вихідного файлу).'],
             ['gcc main.c -o app', 'Компілює C-програму у виконуваний файл app (без -o створюється main.out).'],
@@ -280,7 +280,7 @@ int main() {
         {
           title: 'Run & Compile',
           items: [
-            ['python main.py [args]', 'Runs a Python script. CLI flags/arguments (e.g. --name Alex -n 5) are passed into sys.argv and argparse. Supports numpy, pandas, matplotlib.'],
+            ['python main.py [args]', 'Runs a Python script. CLI flags/arguments (e.g. --name Alex -n 5) are passed into sys.argv and argparse. Supports requests (HTTP API), numpy, pandas, matplotlib.'],
             ['g++ main.cpp', 'Compiles C++ code into the default executable named main.out.'],
             ['g++ main.cpp -o app', 'Compiles C++ code into an executable named app (-o specifies output binary name).'],
             ['gcc main.c -o app', 'Compiles C code into an executable named app (defaults to main.out without -o).'],

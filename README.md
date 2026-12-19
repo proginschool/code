@@ -16,7 +16,7 @@
    - [Інтерфейс та налаштування](#інтерфейс-та-налаштування)
    - [Режими вводу: Інтерактивний та Вхідні дані](#режими-вводу-інтерактивний-та-вхідні-дані)
    - [Команди термінала](#команди-термінала)
-   - [Робота з Python (argparse, numpy, pandas, matplotlib)](#робота-з-python-argparse-numpy-pandas-matplotlib)
+   - [Робота з Python (argparse, requests, numpy, pandas, matplotlib)](#робота-з-python-argparse-requests-numpy-pandas-matplotlib)
    - [Робота з C++ та C (`g++`, `gcc`, `<bits/stdc++.h>`)](#робота-з-c-та-c-g-gcc-bitsstdch)
    - [Віртуальні файли, директорії та експорт проєкту (.zip)](#віртуальні-файли-директорії-та-експорт-проєкту-zip)
    - [Гарячі клавіші](#гарячі-клавіші)
@@ -31,7 +31,7 @@
 - **Справжній термінал (`root@proginschool:~/code#`):** класичний запуск `python main.py [args]`, компіляція `g++ main.cpp` / `gcc main.c` у `main.out` (або `-o <ім'я>`), запуск `./main.out`, ланцюжки `&&`, перенаправлення `<`, `>`, `>>`, навігація `ls`, `cd`, `mkdir`, `touch`, `cat`, `cp`, `mv`, `rm`, `edit`, історія команд (`↑`/`↓`) та автодоповнення (`Tab`).
 - **Автентичний інтерактивний ввід:** введення даних безпосередньо в поточному рядку термінала з класичним миготливим блоковим курсором (`█`) без підсвіток, сторонніх рамок чи зміни кольору тексту — працює для `input()`, `sys.stdin`, `std::cin`, `cin.getline()`, `scanf()`, `getchar()`, `gets()`.
 - **Тестування на заготовлених даних:** окремий блок **Вхідні дані (`input.txt`)** із власною компактною довідкою `?`, що відкривається при перемиканні режиму в терміналі або підключається вручну через `< input.txt`.
-- **Наукові бібліотеки Python:** вбудована підтримка `argparse` (через реальний `sys.argv`), `numpy`, `pandas` та рендеринг графіків `matplotlib` прямо в терміналі з можливістю зберегти PNG.
+- **Бібліотеки Python:** вбудована підтримка `argparse` (через реальний `sys.argv`), `requests` (HTTP-запити до API через `pyodide-http` + синхронний Worker XHR), `numpy`, `pandas` та рендеринг графіків `matplotlib` прямо в терміналі з можливістю зберегти PNG.
 - **Олімпіадний заголовок C++:** підтримка `#include <bits/stdc++.h>` та локальних заголовків `#include "file.h"` із віртуального сховища.
 - **Метрики виконання:** вимірювання **чистого процесорного часу** (без часу очікування вводу користувача) та **пікового споживання пам'яті** (`tracemalloc` у Python та облік виділених змінних/масивів у C/C++).
 - **Сирі протоколи помилок:** повні `Traceback` / `SyntaxError` для Python та діагностика етапу компіляції / виконання `gcc`/`g++`.
@@ -94,7 +94,8 @@ flowchart TB
 | Компонент | Технологія / Версія | Джерело (CDN / Локально) | Призначення |
 | :--- | :--- | :--- | :--- |
 | **Редактор коду** | **CodeMirror 5** (`5.65.18`) | jsDelivr CDN (`cdn.jsdelivr.net/npm/codemirror@5.65.18/`) | Підсвічування синтаксису (`python`, `clike` для C/C++), нумерація рядків, автозакриття та підсвічування дужок (`matchbrackets`, `closebrackets`), коментування (`Ctrl+/`) |
-| **Python-рантайм** | **Pyodide** (`v0.27.6`, CPython 3.12 у WebAssembly) | jsDelivr CDN (`cdn.jsdelivr.net/pyodide/v0.27.6/full/`) | Повноцінний CPython 3.12 у Web Worker: стандартна бібліотека (`argparse`, `tracemalloc`, `math`, `collections`, `itertools` тощо) + WebAssembly-пакети `numpy`, `pandas`, `matplotlib` |
+| **Python-рантайм** | **Pyodide** (`v0.27.6`, CPython 3.12 у WebAssembly) | jsDelivr CDN (`cdn.jsdelivr.net/pyodide/v0.27.6/full/`) | Повноцінний CPython 3.12 у Web Worker: стандартна бібліотека (`argparse`, `tracemalloc`, `math`, `collections`, `itertools` тощо) + WebAssembly-пакети `requests`, `numpy`, `pandas`, `matplotlib` |
+| **HTTP-міст для `requests`** | **`pyodide-http`** (+ резервний `XMLHttpRequest` адаптер) | PyPI через `micropip` / вбудовано в [`workers/py-worker.js`](./workers/py-worker.js) | Автоматично патчить `requests` у Web Worker для виконання синхронних HTTP/HTTPS-запитів (`GET`, `POST` тощо) до публічних CORS-сумісних API без нативних сокетів |
 | **Python fallback** | **Skulpt** (`1.2.0`) | jsDelivr CDN (`cdn.jsdelivr.net/npm/skulpt@1.2.0/`) | Резервний JS-інтерпретатор Python для інтерактивного `input()` у випадку, якщо сторінку відкрито локально через `file://` без `SharedArrayBuffer` |
 | **C / C++ рантайм** | **JSCPP** (`2.0.9`, автор `felixhao28`) | Локальна копія [`vendor/JSCPP.es5.min.js`](./vendor/JSCPP.es5.min.js) з гілки `gh-pages` репозиторію [`felixhao28/JSCPP`](https://github.com/felixhao28/JSCPP) | Клієнтський інтерпретатор C/C++ на JavaScript із нульовою затримкою запуску, розміщений локально для 100% стабільності без залежності від зовнішнього CDN |
 | **Cross-Origin Isolation** | Кастомний **`coi-serviceworker.js`** | Локальний файл [`coi-serviceworker.js`](./coi-serviceworker.js) | Ін'єкція заголовків `COOP` / `COEP` на статичному хостингу (GitHub Pages) для роботи `SharedArrayBuffer` |
@@ -106,7 +107,7 @@ flowchart TB
 #### 1. Python (`workers/py-worker.js`)
 - **Двостороння синхронізація VFS:** перед кожним запуском файли й папки поточного Python-проєкту записуються у віртуальну Emscripten FS (`/root/code`), а після завершення скрипта нові та змінені текстові файли (до 512 КБ кожен) синхронізуються назад у `localStorage` браузера.
 - **`argparse` та `sys.argv`:** аргументи, введені в терміналі (включно з лапками), парсяться токенайзером і передаються в `sys.argv`, тому `argparse.ArgumentParser()` працює нативно разом із `--help` та кодами виходу.
-- **Автозавантаження бібліотек:** перед запуском `pyodide.pyodide_py.code.find_imports(code)` автоматично визначає імпорти (`numpy`, `pandas`, `matplotlib`, `scipy`, `sympy` тощо) і підвантажує відповідні WASM-пакети через `pyodide.loadPackagesFromImports(code)`.
+- **Автозавантаження бібліотек та `requests`:** перед запуском `pyodide.pyodide_py.code.find_imports(code)` автоматично визначає імпорти (`numpy`, `pandas`, `matplotlib`, `scipy`, `sympy` тощо) і підвантажує відповідні WASM-пакети через `pyodide.loadPackagesFromImports(code)`. Якщо в коді виявлено `import requests`, воркер автоматично завантажує `requests`, встановлює `pyodide-http` і викликає `pyodide_http.patch_all()` (а за недоступності PyPI підключає вбудований синхронний `XMLHttpRequest`-адаптер для `requests.Session`). Тому учні пишуть звичайний `import requests` без додаткового налаштування.
 - **Вбудовані графіки `matplotlib`:** вмикається headless-бекенд `Agg`, а `matplotlib.pyplot.show` перехоплюється: усі відкриті фігури рендеряться у PNG (`130 DPI`, `bbox_inches="tight"`), кодуються в Base64 та відправляються в термінал як зображення з кнопкою завантаження.
 - **Облік пам'яті:** перед `exec(...)` викликається `tracemalloc.start()`, а в блоці `finally` зчитується пікове значення `tracemalloc.get_traced_memory()[1]`.
 
@@ -199,7 +200,21 @@ flowchart TB
 | `clear` / `Ctrl+L` | Очищає термінал. |
 | `python --version`, `g++ --version`, `gcc --version` | Виводить версію відповідного середовища. |
 
-### Робота з Python (`argparse`, `numpy`, `pandas`, `matplotlib`)
+### Робота з Python (`argparse`, `requests`, `numpy`, `pandas`, `matplotlib`)
+
+**Приклад роботи з API через `requests`:**
+```python
+import requests
+
+resp = requests.get("https://api.github.com/repos/proginschool/code")
+data = resp.json()
+print("Status:", resp.status_code)
+print("Repo:", data["full_name"])
+```
+Запуск у терміналі:
+```bash
+python main.py
+```
 
 **Приклад з `argparse`:**
 ```python
@@ -297,11 +312,13 @@ gcc main.c && ./main.out
 1. **C / C++ (JSCPP):**
    - Оскільки C/C++ виконується легким клієнтським інтерпретатором JSCPP (~600 КБ) без серверного GCC, підтримується базовий набір стандартної бібліотеки: `iostream`, `iomanip`, `cmath`, `cstdio` / `stdio.h`, `cstdlib` / `stdlib.h`, `cstring` / `string.h`, `cctype` / `ctype.h`, `climits` / `limits.h`, `ctime` / `time.h` (усі вони доступні й через `#include <bits/stdc++.h>`), а також цикли, функції, рекурсія, масиви, вказівники, структури та базові класи.
    - Частина розширених контейнерів та синтаксису сучасного C++17/20 STL (наприклад, `std::vector`, `std::map`, `std::set`, `std::sort`, лямбда-вирази, `auto`, шаблони) у поточній версії JSCPP не підтримується.
-2. **Перший запуск Python / пакетів:**
+2. **HTTP-запити (`requests`) та CORS у браузері:**
+   - Оскільки запити виконуються безпосередньо з браузера, цільовий API-сервер повинен дозволяти крос-доменні запити (**CORS**, заголовок `Access-Control-Allow-Origin`). Більшість публічних навчальних API (GitHub API, JSONPlaceholder, Open-Meteo, PokeAPI, Monobank/NBU тощо) підтримують CORS і працюють напряму.
+3. **Перший запуск Python / пакетів:**
    - При першому запуску Python завантажується WebAssembly-ядро Pyodide (а при першому `import numpy/pandas/matplotlib` — відповідні WASM-колеса). Надалі вони кешуються браузером і запускаються значно швидше.
-3. **Сховище файлів (`localStorage`):**
+4. **Сховище файлів (`localStorage`):**
    - Обсяг збережених файлів обмежений квотою `localStorage` браузера (зазвичай ~5 МБ на домен) і призначений для навчальних програм та невеликих текстових тестових файлів.
-4. **Протокол запуску:**
+5. **Протокол запуску:**
    - Для повноцінного інтерактивного вводу (`SharedArrayBuffer`) сторінку потрібно відкривати через **HTTPS** (GitHub Pages) або **`http://localhost`**, а не напряму через `file://`.
 
 ---

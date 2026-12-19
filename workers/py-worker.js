@@ -15,6 +15,7 @@ let ctrlArray = null;
 let dataArray = null;
 let interactiveEof = false;
 let waitDurationMs = 0;
+let requestsPatched = false;
 
 const textDecoder = new TextDecoder('utf-8');
 
@@ -338,7 +339,81 @@ def _run_user_code(source_code, filename, argv_list, mode, prepared_stdin, has_m
   }
 }
 
+async function ensureRequestsPatched(py) {
+  if (requestsPatched) return;
+
+  post('status', { state: 'loading', textKey: 'loadingPackages', packages: 'requests, pyodide-http' });
+  post('sys', { text: '[pyodide] Loading packages: requests, pyodide-http...' });
+
+  await py.loadPackage(['requests', 'micropip']);
+
+  // Try official pyodide-http first; fall back to synchronous Worker XMLHttpRequest adapter if PyPI is unavailable
+  await py.runPythonAsync(`
+try:
+    import micropip
+    await micropip.install("pyodide-http")
+    import pyodide_http
+    pyodide_http.patch_all()
+except Exception:
+    import requests
+    from requests.adapters import BaseAdapter
+    from requests.models import Response
+    from requests.structures import CaseInsensitiveDict
+    from js import XMLHttpRequest
+
+    class _WorkerXHRAdapter(BaseAdapter):
+        def send(self, request, stream=False, timeout=None, verify=True, cert=None, proxies=None):
+            xhr = XMLHttpRequest.new()
+            xhr.open(request.method or "GET", request.url, False)
+            xhr.responseType = "arraybuffer"
+            forbidden = {"user-agent", "accept-encoding", "connection", "content-length", "host"}
+            for k, v in (request.headers or {}).items():
+                if k.lower() not in forbidden:
+                    try:
+                        xhr.setRequestHeader(k, str(v))
+                    except Exception:
+                        pass
+            body = request.body
+            if isinstance(body, bytes):
+                body = body.decode("utf-8", errors="replace")
+            try:
+                xhr.send(body if body is not None else None)
+            except Exception as exc:
+                raise requests.exceptions.ConnectionError(str(exc), request=request)
+            resp = Response()
+            resp.status_code = int(xhr.status)
+            resp.reason = str(xhr.statusText or "")
+            resp.url = str(xhr.responseURL or request.url)
+            resp.request = request
+            raw_headers = CaseInsensitiveDict()
+            for line in str(xhr.getAllResponseHeaders() or "").splitlines():
+                if ":" in line:
+                    hk, hv = line.split(":", 1)
+                    raw_headers[hk.strip()] = hv.strip()
+            resp.headers = raw_headers
+            if xhr.response is not None:
+                resp._content = bytes(xhr.response.to_py())
+            else:
+                resp._content = b""
+            return resp
+
+        def close(self):
+            pass
+
+    _orig_session_init = requests.Session.__init__
+    def _patched_session_init(self, *args, **kwargs):
+        _orig_session_init(self, *args, **kwargs)
+        adapter = _WorkerXHRAdapter()
+        self.mount("http://", adapter)
+        self.mount("https://", adapter)
+    requests.Session.__init__ = _patched_session_init
+`);
+
+  requestsPatched = true;
+}
+
 async function preloadImportsIfNeeded(py, code) {
+  const usesRequests = /\b(?:import|from)\s+requests\b/.test(code);
   const pkgHints = [];
   if (/\b(?:import|from)\s+numpy\b/.test(code)) pkgHints.push('numpy');
   if (/\b(?:import|from)\s+pandas\b/.test(code)) pkgHints.push('pandas');
@@ -357,6 +432,10 @@ async function preloadImportsIfNeeded(py, code) {
     }
   } catch {
     // Syntax errors handled by compile()
+  }
+
+  if (usesRequests) {
+    await ensureRequestsPatched(py);
   }
 
   if (pkgHints.length > 0) {
