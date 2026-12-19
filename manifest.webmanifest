@@ -1,0 +1,19 @@
+{
+  "name": "ProgInSchool code",
+  "short_name": "ProgInSchool",
+  "description": "Minimalist browser IDE for Python, C++, and C by ProgInSchool",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#f3f5f9",
+  "theme_color": "#3747a6",
+  "icons": [
+    {
+      "src": "./assets/logo-light.png",
+      "sizes": "868x244",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

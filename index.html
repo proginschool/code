@@ -2,8 +2,14 @@
 <html lang="uk" data-theme="light">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{PROGINSCHOOL} code</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" id="metaThemeColor" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="ProgInSchool code" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <title>ProgInSchool code</title>
   <script src="./coi-serviceworker.js"></script>
 
   <!-- Fonts -->
@@ -150,6 +156,15 @@
             </li>
           </ul>
         </div>
+
+        <!-- General IDE Help Button -->
+        <button type="button" id="appHelpBtn" class="icon-btn theme-btn topbar-help-btn" aria-haspopup="dialog" aria-label="General help">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+        </button>
 
         <!-- Theme Toggle -->
         <button type="button" id="themeBtn" class="icon-btn theme-btn" aria-label="Toggle theme">
@@ -307,29 +322,7 @@
               <span class="pane-title" id="stdinPaneTitle">Вхідні дані</span>
               <span class="pane-file-hint">(input.txt)</span>
               <span class="pane-meta" id="stdinLinesMeta">0</span>
-
-              <div class="help-wrap" id="stdinHelpWrap">
-                <button
-                  type="button"
-                  class="help-btn"
-                  id="stdinHelpBtn"
-                  aria-haspopup="dialog"
-                  aria-expanded="false"
-                  aria-label="Input data help"
-                >?</button>
-                <div class="help-popover help-popover-sm" id="stdinHelpPopover" role="dialog" hidden>
-                  <div class="help-popover-header">
-                    <span class="help-popover-title" id="stdinHelpTitle">Як працюють вхідні дані</span>
-                    <button type="button" class="mini-icon-btn" id="closeStdinHelpBtn" aria-label="Close help">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <line x1="18" y1="6" x2="6" y2="18"></line>
-                        <line x1="6" y1="6" x2="18" y2="18"></line>
-                      </svg>
-                    </button>
-                  </div>
-                  <div class="help-popover-body" id="stdinHelpBody"></div>
-                </div>
-              </div>
+              <button type="button" class="help-btn" id="stdinHelpBtn" aria-haspopup="dialog" aria-label="Input data help">?</button>
             </div>
             <div class="pane-actions">
               <button type="button" class="mini-btn" id="clearStdinBtn">Очистити</button>
@@ -344,7 +337,13 @@
           <textarea
             id="stdinInput"
             class="stdin-textarea"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
             spellcheck="false"
+            data-form-type="other"
+            data-lpignore="true"
+            data-1p-ignore="true"
             aria-label="Вхідні дані (input.txt)"
           ></textarea>
         </div>
@@ -357,30 +356,7 @@
           <div class="pane-header">
             <div class="pane-title-wrap">
               <span class="pane-title" id="consolePaneTitle">Термінал</span>
-
-              <!-- Expanded Help Popover Trigger -->
-              <div class="help-wrap" id="helpWrap">
-                <button
-                  type="button"
-                  class="help-btn"
-                  id="helpBtn"
-                  aria-haspopup="dialog"
-                  aria-expanded="false"
-                  aria-label="Help"
-                >?</button>
-                <div class="help-popover" id="helpPopover" role="dialog" hidden>
-                  <div class="help-popover-header">
-                    <span class="help-popover-title" id="helpPopoverTitle">Довідка терміналу</span>
-                    <button type="button" class="mini-icon-btn" id="closeHelpBtn" aria-label="Close help">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <line x1="18" y1="6" x2="6" y2="18"></line>
-                        <line x1="6" y1="6" x2="18" y2="18"></line>
-                      </svg>
-                    </button>
-                  </div>
-                  <div class="help-popover-body" id="helpPopoverBody"></div>
-                </div>
-              </div>
+              <button type="button" class="help-btn" id="helpBtn" aria-haspopup="dialog" aria-label="Terminal help">?</button>
             </div>
 
             <div class="pane-actions">
@@ -401,21 +377,26 @@
           <div class="console-body" id="consoleBody" tabindex="0" aria-live="polite">
             <div class="console-output" id="consoleOutput"></div>
 
-            <!-- Clean Root Shell Prompt -->
+            <!-- Clean Root Shell Prompt (uses single-line textarea to prevent mobile password/card autofill bars) -->
             <div class="shell-prompt-row" id="shellPromptRow">
               <span class="shell-ps1" id="shellPs1" aria-hidden="true">
                 <span class="ps1-user">root@proginschool</span><span class="ps1-sep">:</span><span class="ps1-path" id="ps1Path">~/code</span><span class="ps1-dollar">#</span>
               </span>
-              <input
-                type="text"
+              <textarea
                 id="terminalCmdInput"
                 class="shell-input"
+                rows="1"
+                inputmode="text"
+                enterkeyhint="send"
                 autocomplete="off"
                 autocorrect="off"
                 autocapitalize="off"
                 spellcheck="false"
+                data-form-type="other"
+                data-lpignore="true"
+                data-1p-ignore="true"
                 aria-label="Terminal command"
-              />
+              ></textarea>
             </div>
           </div>
 
@@ -450,6 +431,22 @@
     </main>
   </div>
 
+  <!-- Unified Centered Help Modal (General IDE / Terminal / Input Data) -->
+  <div class="modal-backdrop" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle" hidden>
+    <div class="modal-card modal-card-help">
+      <div class="modal-header">
+        <span class="modal-title" id="helpModalTitle">Довідка</span>
+        <button type="button" class="mini-icon-btn" id="closeHelpModalBtn" aria-label="Close">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="help-modal-body" id="helpModalBody"></div>
+    </div>
+  </div>
+
   <!-- Download Project (.zip) Modal -->
   <div class="modal-backdrop" id="projectModal" role="dialog" aria-modal="true" aria-labelledby="projectModalTitle" hidden>
     <div class="modal-card">
@@ -470,7 +467,11 @@
             id="projectNameInput"
             class="modal-input"
             autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
             spellcheck="false"
+            data-form-type="other"
+            data-lpignore="true"
             maxlength="64"
             required
           />

@@ -153,6 +153,25 @@ int main() {
       themeTitle: 'Змінити тему (світла / темна)',
       fullscreenEnterTitle: 'На весь екран',
       fullscreenExitTitle: 'Вийти з повноекранного режиму',
+      appHelpTitle: 'Довідка по середовищу',
+      appHelpOverview: [
+        ['Мови та файли', 'Оберіть Python, C++ або C у верхньому списку — кожна мова має власний ізольований проєкт. Натисніть на назву файлу в редакторі, щоб створювати, завантажувати файли або експортувати проєкт у .zip.'],
+        ['Запуск і ввід', 'Натисніть «Запустити» (Ctrl+Enter) або вводьте команди вручну в терміналі (python main.py, g++ main.cpp && ./main.out, gcc main.c && ./main.out). Режим «Вхідні дані» автоматично передає вміст input.txt у програму.'],
+        ['Вигляд і планшет', 'Перемикайте 4 розкладки панелей, світлу/темну тему, масштаб редактора й термінала внизу та кнопку повного екрана. На планшеті сайт можна додати на головний екран (PWA) для запуску без панелі браузера.'],
+      ],
+      appHelpShortcutsTitle: 'Основні гарячі клавіші',
+      appHelpShortcuts: [
+        ['Ctrl+Enter', 'Запустити / зупинити код'],
+        ['Ctrl+A', 'Виділити весь код'],
+        ['Ctrl+C / Ctrl+V', 'Копіювати / вставити'],
+        ['Ctrl+X', 'Вирізати виділене'],
+        ['Ctrl+Z / Ctrl+Y', 'Скасувати / повторити дію'],
+        ['Ctrl+/', 'Закоментувати рядок'],
+        ['Tab / Shift+Tab', 'Відступ / автодоповнення'],
+        ['Ctrl+C (термінал)', 'Перервати виконання'],
+        ['Ctrl+D (термінал)', 'Кінець вводу (EOF)'],
+        ['Ctrl+L (термінал)', 'Очистити термінал'],
+      ],
       helpTitle: 'Довідка терміналу',
       helpSections: [
         {
@@ -279,6 +298,25 @@ int main() {
       themeTitle: 'Toggle theme (Light / Dark)',
       fullscreenEnterTitle: 'Fullscreen',
       fullscreenExitTitle: 'Exit fullscreen',
+      appHelpTitle: 'IDE Quick Guide',
+      appHelpOverview: [
+        ['Languages & Files', 'Select Python, C++, or C from the top dropdown — each language has its own isolated workspace. Click the filename in the editor to create/upload files or export the project as a .zip archive.'],
+        ['Running & Input', 'Press Run (Ctrl+Enter) or type commands directly in the terminal (python main.py, g++ main.cpp && ./main.out, gcc main.c && ./main.out). Switching to "Input data" automatically feeds input.txt to stdin.'],
+        ['Layout & Tablets', 'Switch between 4 panel layouts, light/dark themes, independent editor/terminal zoom controls at the bottom, and Fullscreen mode. On tablets, use "Add to Home Screen" for native fullscreen presentation.'],
+      ],
+      appHelpShortcutsTitle: 'Keyboard Shortcuts',
+      appHelpShortcuts: [
+        ['Ctrl+Enter', 'Run / stop program'],
+        ['Ctrl+A', 'Select all code'],
+        ['Ctrl+C / Ctrl+V', 'Copy / paste'],
+        ['Ctrl+X', 'Cut selection'],
+        ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
+        ['Ctrl+/', 'Toggle comment'],
+        ['Tab / Shift+Tab', 'Indent / autocomplete'],
+        ['Ctrl+C (terminal)', 'Terminate execution'],
+        ['Ctrl+D (terminal)', 'End of input (EOF)'],
+        ['Ctrl+L (terminal)', 'Clear terminal'],
+      ],
       helpTitle: 'Terminal Reference',
       helpSections: [
         {
@@ -351,12 +389,7 @@ int main() {
   const stdinSplitterEl = document.getElementById('stdinSplitter');
   const stdinPaneEl = document.getElementById('stdinPane');
   const stdinPaneTitleEl = document.getElementById('stdinPaneTitle');
-  const stdinHelpWrapEl = document.getElementById('stdinHelpWrap');
   const stdinHelpBtn = document.getElementById('stdinHelpBtn');
-  const stdinHelpPopoverEl = document.getElementById('stdinHelpPopover');
-  const stdinHelpTitleEl = document.getElementById('stdinHelpTitle');
-  const stdinHelpBodyEl = document.getElementById('stdinHelpBody');
-  const closeStdinHelpBtn = document.getElementById('closeStdinHelpBtn');
   const stdinInputEl = document.getElementById('stdinInput');
   const stdinLinesMetaEl = document.getElementById('stdinLinesMeta');
   const clearStdinBtn = document.getElementById('clearStdinBtn');
@@ -396,8 +429,10 @@ int main() {
 
   const runBtn = document.getElementById('runBtn');
   const runLabelEl = document.getElementById('runLabel');
+  const appHelpBtn = document.getElementById('appHelpBtn');
   const themeBtn = document.getElementById('themeBtn');
   const fullscreenBtn = document.getElementById('fullscreenBtn');
+  const metaThemeColorEl = document.getElementById('metaThemeColor');
   const resetCodeBtn = document.getElementById('resetCodeBtn');
   const clearCodeBtn = document.getElementById('clearCodeBtn');
   const copyCodeBtn = document.getElementById('copyCodeBtn');
@@ -426,12 +461,11 @@ int main() {
   const termZoomInBtn = document.getElementById('termZoomInBtn');
 
   const consolePaneTitleEl = document.getElementById('consolePaneTitle');
-  const helpWrapEl = document.getElementById('helpWrap');
   const helpBtn = document.getElementById('helpBtn');
-  const helpPopoverEl = document.getElementById('helpPopover');
-  const helpPopoverTitleEl = document.getElementById('helpPopoverTitle');
-  const helpPopoverBodyEl = document.getElementById('helpPopoverBody');
-  const closeHelpBtn = document.getElementById('closeHelpBtn');
+  const helpModalEl = document.getElementById('helpModal');
+  const helpModalTitleEl = document.getElementById('helpModalTitle');
+  const helpModalBodyEl = document.getElementById('helpModalBody');
+  const closeHelpModalBtn = document.getElementById('closeHelpModalBtn');
 
   const statusPillEl = document.getElementById('statusPill');
   const statusTextEl = document.getElementById('statusText');
@@ -708,6 +742,7 @@ int main() {
   let suppressEditorChange = false;
   let activeInlineInputEl = null;
   let activeInlineWrapEl = null;
+  let activeHelpModalKind = null;
 
   function t() {
     return I18N[state.locale] || I18N.uk;
@@ -806,10 +841,10 @@ int main() {
     runBtn.title = state.isRunning ? d.stopTitle : d.runTitle;
     stdinPaneTitleEl.textContent = d.stdinPaneTitle;
     stdinHelpBtn.title = d.stdinHelpTitle;
-    stdinHelpTitleEl.textContent = d.stdinHelpTitle;
-    stdinHelpBodyEl.innerHTML = d.stdinHelpHtml;
     stdinInputEl.removeAttribute('placeholder');
     consolePaneTitleEl.textContent = d.consoleTitle;
+    appHelpBtn.title = d.appHelpTitle;
+    appHelpBtn.setAttribute('aria-label', d.appHelpTitle);
     modeInteractiveBtn.textContent = d.modeInteractive;
     modeInteractiveBtn.title = d.modeInteractiveTitle;
     modeStdinBtn.textContent = d.modeStdin;
@@ -845,8 +880,9 @@ int main() {
     editorLangMetaEl.textContent = langLabelForFilename(ws().activeFile);
 
     helpBtn.title = d.helpTitle;
-    helpPopoverTitleEl.textContent = d.helpTitle;
-    renderHelpPopover();
+    if (activeHelpModalKind && !helpModalEl.hidden) {
+      renderHelpModalContent(activeHelpModalKind);
+    }
 
     layoutSwitchEl.querySelectorAll('[data-layout]').forEach((btn) => {
       const title = d.layoutTitles[btn.dataset.layout] || '';
@@ -859,7 +895,11 @@ int main() {
   }
 
   function isFullscreenActive() {
-    return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+    return Boolean(
+      document.fullscreenElement ||
+        document.webkitFullscreenElement ||
+        htmlEl.classList.contains('is-zen-fullscreen')
+    );
   }
 
   function updateFullscreenUI() {
@@ -872,13 +912,37 @@ int main() {
   }
 
   function toggleFullscreen() {
-    if (isFullscreenActive()) {
+    const nativeFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+    if (nativeFs) {
       const exit = document.exitFullscreen || document.webkitExitFullscreen;
       if (exit) exit.call(document).catch?.(() => {});
+      htmlEl.classList.remove('is-zen-fullscreen');
+      updateFullscreenUI();
+      return;
+    }
+
+    if (htmlEl.classList.contains('is-zen-fullscreen')) {
+      htmlEl.classList.remove('is-zen-fullscreen');
+      updateFullscreenUI();
+      requestAnimationFrame(() => editor.refresh());
+      return;
+    }
+
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req && document.fullscreenEnabled !== false) {
+      Promise.resolve(req.call(el))
+        .then(() => updateFullscreenUI())
+        .catch(() => {
+          // Graceful tablet/iPad fallback when browser restricts Fullscreen API
+          htmlEl.classList.add('is-zen-fullscreen');
+          updateFullscreenUI();
+          requestAnimationFrame(() => editor.refresh());
+        });
     } else {
-      const el = document.documentElement;
-      const req = el.requestFullscreen || el.webkitRequestFullscreen;
-      if (req) req.call(el).catch?.(() => {});
+      htmlEl.classList.add('is-zen-fullscreen');
+      updateFullscreenUI();
+      requestAnimationFrame(() => editor.refresh());
     }
   }
 
@@ -922,9 +986,66 @@ int main() {
     }
   }
 
-  function renderHelpPopover() {
-    helpPopoverBodyEl.innerHTML = '';
-    for (const sec of t().helpSections) {
+  function renderHelpModalContent(kind) {
+    const d = t();
+    helpModalBodyEl.innerHTML = '';
+
+    if (kind === 'stdin') {
+      helpModalTitleEl.textContent = d.stdinHelpTitle;
+      helpModalBodyEl.innerHTML = d.stdinHelpHtml;
+      return;
+    }
+
+    if (kind === 'app') {
+      helpModalTitleEl.textContent = d.appHelpTitle;
+
+      const overviewSec = document.createElement('div');
+      overviewSec.className = 'help-section';
+      const ul = document.createElement('ul');
+      ul.className = 'help-list';
+      for (const [title, desc] of d.appHelpOverview) {
+        const li = document.createElement('li');
+        const h = document.createElement('span');
+        h.className = 'help-cmd';
+        h.textContent = title;
+        const p = document.createElement('span');
+        p.className = 'help-desc';
+        p.textContent = desc;
+        li.appendChild(h);
+        li.appendChild(p);
+        ul.appendChild(li);
+      }
+      overviewSec.appendChild(ul);
+      helpModalBodyEl.appendChild(overviewSec);
+
+      const scSec = document.createElement('div');
+      scSec.className = 'help-section';
+      const scTitle = document.createElement('div');
+      scTitle.className = 'help-section-title';
+      scTitle.textContent = d.appHelpShortcutsTitle;
+      scSec.appendChild(scTitle);
+
+      const grid = document.createElement('div');
+      grid.className = 'shortcut-grid';
+      for (const [keys, label] of d.appHelpShortcuts) {
+        const row = document.createElement('div');
+        row.className = 'shortcut-row';
+        const span = document.createElement('span');
+        span.textContent = label;
+        const kbd = document.createElement('kbd');
+        kbd.textContent = keys;
+        row.appendChild(span);
+        row.appendChild(kbd);
+        grid.appendChild(row);
+      }
+      scSec.appendChild(grid);
+      helpModalBodyEl.appendChild(scSec);
+      return;
+    }
+
+    // Default: terminal help
+    helpModalTitleEl.textContent = d.helpTitle;
+    for (const sec of d.helpSections) {
       const sectionEl = document.createElement('div');
       sectionEl.className = 'help-section';
 
@@ -949,14 +1070,29 @@ int main() {
       }
 
       sectionEl.appendChild(ul);
-      helpPopoverBodyEl.appendChild(sectionEl);
+      helpModalBodyEl.appendChild(sectionEl);
     }
+  }
+
+  function openHelpModal(kind) {
+    closeAllPopovers();
+    activeHelpModalKind = kind;
+    renderHelpModalContent(kind);
+    helpModalEl.hidden = false;
+  }
+
+  function closeHelpModal() {
+    helpModalEl.hidden = true;
+    activeHelpModalKind = null;
   }
 
   function applyTheme(theme) {
     state.theme = theme === 'dark' ? 'dark' : 'light';
     htmlEl.setAttribute('data-theme', state.theme);
     saveStorage('theme', state.theme);
+    if (metaThemeColorEl) {
+      metaThemeColorEl.setAttribute('content', state.theme === 'dark' ? '#131720' : '#ffffff');
+    }
     requestAnimationFrame(() => editor.refresh());
   }
 
@@ -1130,10 +1266,6 @@ int main() {
     localeTriggerEl.setAttribute('aria-expanded', 'false');
     fileMenuEl.hidden = true;
     fileTriggerEl.setAttribute('aria-expanded', 'false');
-    helpPopoverEl.hidden = true;
-    helpBtn.setAttribute('aria-expanded', 'false');
-    stdinHelpPopoverEl.hidden = true;
-    stdinHelpBtn.setAttribute('aria-expanded', 'false');
   }
 
   // ---------------- METRICS FORMATTING ----------------
@@ -1288,18 +1420,29 @@ int main() {
     wrap.appendChild(cursorEl);
     wrap.appendChild(afterEl);
 
-    // Off-screen native input captures all typing, IME/Cyrillic, arrows, Backspace, Paste
-    const input = document.createElement('input');
-    input.type = 'text';
+    // Off-screen textarea captures typing/IME/Cyrillic/arrows/Backspace/Paste without triggering Android password/card autofill
+    const input = document.createElement('textarea');
+    input.rows = 1;
     input.className = 'term-capture-input';
     input.id = 'termInlineInput';
-    input.autocomplete = 'off';
-    input.autocorrect = 'off';
-    input.autocapitalize = 'off';
-    input.spellcheck = false;
+    input.setAttribute('inputmode', 'text');
+    input.setAttribute('enterkeyhint', 'send');
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('autocapitalize', 'off');
+    input.setAttribute('spellcheck', 'false');
+    input.setAttribute('data-form-type', 'other');
+    input.setAttribute('data-lpignore', 'true');
+    input.setAttribute('data-1p-ignore', 'true');
     input.setAttribute('aria-label', 'Terminal input');
 
     const syncVisual = () => {
+      // Handle Android soft keyboards that insert '\n' via input event instead of keydown Enter
+      if (input.value.includes('\n')) {
+        input.value = input.value.replace(/\r?\n/g, '');
+        submitInteractiveInput(false);
+        return;
+      }
       const val = input.value;
       const pos = input.selectionStart !== null ? input.selectionStart : val.length;
       beforeEl.textContent = val.slice(0, pos);
@@ -2546,43 +2689,20 @@ int main() {
     if (lastOpened) openFileInEditor(lastOpened);
   });
 
-  helpBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const opening = helpPopoverEl.hidden;
-    closeAllPopovers();
-    if (opening) {
-      helpPopoverEl.hidden = false;
-      helpBtn.setAttribute('aria-expanded', 'true');
-    }
-  });
+  appHelpBtn.addEventListener('click', () => openHelpModal('app'));
+  helpBtn.addEventListener('click', () => openHelpModal('terminal'));
+  stdinHelpBtn.addEventListener('click', () => openHelpModal('stdin'));
 
-  closeHelpBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    closeAllPopovers();
-  });
-
-  stdinHelpBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const opening = stdinHelpPopoverEl.hidden;
-    closeAllPopovers();
-    if (opening) {
-      stdinHelpPopoverEl.hidden = false;
-      stdinHelpBtn.setAttribute('aria-expanded', 'true');
-    }
-  });
-
-  closeStdinHelpBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    closeAllPopovers();
+  closeHelpModalBtn.addEventListener('click', closeHelpModal);
+  helpModalEl.addEventListener('click', (e) => {
+    if (e.target === helpModalEl) closeHelpModal();
   });
 
   document.addEventListener('click', (e) => {
     if (
       !langDropdownEl.contains(e.target) &&
       !localeDropdownEl.contains(e.target) &&
-      !fileDropdownEl.contains(e.target) &&
-      !helpWrapEl.contains(e.target) &&
-      !stdinHelpWrapEl.contains(e.target)
+      !fileDropdownEl.contains(e.target)
     ) {
       closeAllPopovers();
     }
@@ -2708,10 +2828,19 @@ int main() {
   termZoomInBtn.addEventListener('click', () => applyTermZoom(state.termZoom + 10));
   termZoomResetBtn.addEventListener('click', () => applyTermZoom(100));
 
+  terminalCmdInputEl.addEventListener('input', () => {
+    // Handle mobile soft keyboards (Android Gboard) that emit newline via input instead of keydown Enter
+    if (terminalCmdInputEl.value.includes('\n')) {
+      const cmd = terminalCmdInputEl.value.replace(/\r?\n/g, '');
+      terminalCmdInputEl.value = '';
+      executeTerminalLine(cmd);
+    }
+  });
+
   terminalCmdInputEl.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      const cmd = terminalCmdInputEl.value;
+      const cmd = terminalCmdInputEl.value.replace(/\r?\n/g, '');
       terminalCmdInputEl.value = '';
       executeTerminalLine(cmd);
     } else if (e.key === 'ArrowUp') {
@@ -2747,12 +2876,29 @@ int main() {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       closeAllPopovers();
+      closeHelpModal();
       closeProjectDownloadModal();
     } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
       toggleRunOrStop();
     }
   });
+
+  // Mobile / tablet virtual keyboard viewport adaptation
+  function syncVisualViewportHeight() {
+    if (window.visualViewport) {
+      document.documentElement.style.setProperty('--app-height', `${Math.round(window.visualViewport.height)}px`);
+      editor.refresh();
+      if (state.waitingInput || document.activeElement === terminalCmdInputEl) {
+        scrollConsoleToBottom();
+      }
+    }
+  }
+
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncVisualViewportHeight);
+    syncVisualViewportHeight();
+  }
 
   window.addEventListener('resize', () => editor.refresh());
 
