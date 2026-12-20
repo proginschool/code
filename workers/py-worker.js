@@ -468,6 +468,12 @@ def _repl_reset():
     global _repl_ns, _repl_buf
     _repl_ns = {"__name__": "__main__", "__doc__": None, "__package__": None}
     _repl_buf = []
+    if "matplotlib.pyplot" in sys.modules:
+        try:
+            import matplotlib.pyplot as plt
+            plt.close("all")
+        except Exception:
+            pass
     return _repl_get_version()
 
 def _repl_cancel_buf():
@@ -522,11 +528,26 @@ def _repl_push(line, gfx_flags, vfs_json, cwd_rel):
                 raise EOFError("EOF when reading a line")
             return in_line.rstrip("\\r\\n")
 
+        def _is_mpl_artist(obj):
+            if "matplotlib" not in sys.modules:
+                return False
+            try:
+                from matplotlib.artist import Artist
+                from matplotlib.container import Container
+                if isinstance(obj, (Artist, Container)):
+                    return True
+                if isinstance(obj, (list, tuple)) and len(obj) > 0 and all(isinstance(x, (Artist, Container)) for x in obj):
+                    return True
+            except Exception:
+                pass
+            return False
+
         def _repl_displayhook(val):
             if val is not None:
                 _repl_ns["_"] = val
                 builtins._ = val
-                sys.stdout.write(repr(val) + "\\n")
+                if not _is_mpl_artist(val):
+                    sys.stdout.write(repr(val) + "\\n")
 
         def _repl_help(obj=None):
             if obj is None:
@@ -567,16 +588,9 @@ def _repl_push(line, gfx_flags, vfs_json, cwd_rel):
                 formatted = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
             sys.stderr.write(formatted)
             exit_code = 1
-        finally:
-            if "matplotlib.pyplot" in sys.modules:
-                try:
-                    import matplotlib.pyplot as plt
-                    if plt.get_fignums():
-                        _setup_matplotlib_hook()
-                        plt.show()
-                except Exception:
-                    pass
 
+        # In interactive Console (REPL), do NOT auto-flush matplotlib figures after each line:
+        # plt.plot / plt.xlabel / plt.ylabel accumulate on the active figure until plt.show() is called.
         vfs_out = json.loads(_sync_vfs_out())
         return json.dumps({"more": False, "exitCode": exit_code, "reset": was_reset, "vfs": vfs_out})
     finally:

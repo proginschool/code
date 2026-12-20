@@ -472,8 +472,6 @@ int main() {
   const newFileLabelEl = document.getElementById('newFileLabel');
   const uploadFileBtn = document.getElementById('uploadFileBtn');
   const uploadFileLabelEl = document.getElementById('uploadFileLabel');
-  const menuDownloadProjectBtn = document.getElementById('menuDownloadProjectBtn');
-  const menuDownloadProjectLabelEl = document.getElementById('menuDownloadProjectLabel');
   const fileUploadInputEl = document.getElementById('fileUploadInput');
 
   const layoutSwitchEl = document.getElementById('layoutSwitch');
@@ -1063,7 +1061,6 @@ int main() {
     downloadCodeBtn.setAttribute('aria-label', d.downloadFileTitle);
     downloadProjectBtn.title = d.downloadProjectTitle;
     downloadProjectBtn.setAttribute('aria-label', d.downloadProjectTitle);
-    menuDownloadProjectLabelEl.textContent = d.menuDownloadProject;
     projectModalTitleEl.textContent = d.projectModalTitle;
     projectNameLabelEl.textContent = d.projectNameLabel;
     projectFilesHeadingEl.textContent = d.projectFilesHeading;
@@ -2232,7 +2229,7 @@ int main() {
   function getOrCreateWorker(langKey) {
     if (langKey === 'python') {
       if (!pyWorker) {
-        pyWorker = new Worker('./workers/py-worker.js?v=14');
+        pyWorker = new Worker('./workers/py-worker.js?v=15');
         bindWorkerEvents(pyWorker, 'python');
       }
       return pyWorker;
@@ -3838,10 +3835,6 @@ int main() {
   });
 
   downloadProjectBtn.addEventListener('click', openProjectDownloadModal);
-  menuDownloadProjectBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openProjectDownloadModal();
-  });
 
   closeProjectModalBtn.addEventListener('click', closeProjectDownloadModal);
   cancelProjectModalBtn.addEventListener('click', closeProjectDownloadModal);
