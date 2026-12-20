@@ -243,11 +243,19 @@ int main() {
       compiledOk: (bin, ms) => `[ok] Compiled -> ./${bin} (${ms} ms)`,
       needHttpCpp: 'Інтерактивний ввід C/C++ недоступний у цьому режимі. Оновіть сторінку або перемкніться на «Вхідні дані».',
       downloadPng: 'Завантажити PNG',
+      openInGraphics: 'У графіку',
+      openInGraphicsTitle: 'Відкрити у блоці «Графіка» для детального перегляду',
       plotPaneTitle: 'Графіка',
       openImageLabel: 'Відкрити',
       openImageTitle: 'Відкрити зображення у проєкті',
       downloadPlotTitle: 'Завантажити зображення',
       closePlotTitle: 'Закрити графіку',
+      resetProjectTitle: 'Забути проєкт (очистити кеш)',
+      resetProjectConfirm: 'Очистити кеш і скинути всі файли проєктів до початкового стану?',
+      paneCollapseTitle: 'Згорнути блок',
+      paneExpandTitle: 'Розгорнути блок',
+      paneMaxTitle: 'Розгорнути блок на весь екран',
+      paneRestoreTitle: 'Відновити звичайний розмір',
       fileTypeText: 'Текст',
     },
     en: {
@@ -393,11 +401,19 @@ int main() {
       compiledOk: (bin, ms) => `[ok] Compiled -> ./${bin} (${ms} ms)`,
       needHttpCpp: 'Interactive C/C++ input is unavailable in this environment. Reload the page or switch to "Input data" mode.',
       downloadPng: 'Download PNG',
+      openInGraphics: 'Open in Graphics',
+      openInGraphicsTitle: 'Open in the Graphics pane for a larger view',
       plotPaneTitle: 'Graphics',
       openImageLabel: 'Open',
       openImageTitle: 'Open image into project',
       downloadPlotTitle: 'Download image',
       closePlotTitle: 'Close graphics',
+      resetProjectTitle: 'Forget project (clear cache)',
+      resetProjectConfirm: 'Clear cached files and reset all projects to their defaults?',
+      paneCollapseTitle: 'Collapse panel',
+      paneExpandTitle: 'Expand panel',
+      paneMaxTitle: 'Maximize panel',
+      paneRestoreTitle: 'Restore panel size',
       fileTypeText: 'Text',
     },
   };
@@ -406,7 +422,10 @@ int main() {
   const htmlEl = document.documentElement;
   const workspaceEl = document.getElementById('workspace');
   const ioAreaEl = document.getElementById('ioArea');
+  const editorPaneEl = document.getElementById('editorPane');
+  const consolePaneEl = document.getElementById('consolePane');
   const editorHostEl = document.getElementById('editorHost');
+  const resetProjectBtn = document.getElementById('resetProjectBtn');
   const mainSplitterEl = document.getElementById('mainSplitter');
   const stdinSplitterEl = document.getElementById('stdinSplitter');
   const stdinPaneEl = document.getElementById('stdinPane');
@@ -528,7 +547,10 @@ int main() {
   const replPsEl = document.getElementById('replPs');
   const replCmdInputEl = document.getElementById('replCmdInput');
 
-  // ---------------- STORAGE & ISOLATED PER-LANGUAGE WORKSPACES ----------------
+  // ---------------- STORAGE & CONTROLLED CACHE EXPIRATION (6 HOURS) ----------------
+  const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // Auto-clear project cache after 6 hours of inactivity
+  let lastActivityWriteMs = 0;
+
   function loadStorage(key, fallback) {
     try {
       const val = localStorage.getItem(STORAGE_PREFIX + key);
@@ -545,6 +567,39 @@ int main() {
       // ignore quota errors
     }
   }
+
+  function removeStorage(key) {
+    try {
+      localStorage.removeItem(STORAGE_PREFIX + key);
+    } catch {
+      // ignore
+    }
+  }
+
+  function clearProjectCacheStorage() {
+    for (const lang of ['python', 'cpp', 'c']) {
+      removeStorage('ws_' + lang);
+    }
+    removeStorage('last_active');
+  }
+
+  function touchSessionActivity(force = false) {
+    const now = Date.now();
+    if (!force && now - lastActivityWriteMs < 5000) return;
+    lastActivityWriteMs = now;
+    saveStorage('last_active', String(now));
+  }
+
+  function expireStaleProjectCacheIfNeeded() {
+    const raw = loadStorage('last_active', '');
+    const lastActive = raw ? Number(raw) : 0;
+    if (lastActive > 0 && Number.isFinite(lastActive) && Date.now() - lastActive > CACHE_TTL_MS) {
+      clearProjectCacheStorage();
+    }
+    touchSessionActivity(true);
+  }
+
+  expireStaleProjectCacheIfNeeded();
 
   function createDefaultWorkspace(lang) {
     const mainFile = LANG_META[lang].file;
@@ -611,6 +666,8 @@ int main() {
     plots: [],
     plotIndex: 0,
     clearPlotsOnNextImage: false,
+    collapsed: { editor: false, stdin: false, plot: false, console: false },
+    maximizedPane: null,
     workspaces: loadWorkspaces(),
     presentationMode: false,
     savedZoomBeforePres: null,
@@ -651,6 +708,7 @@ int main() {
           inputUsed: Boolean(w.inputUsed),
         })
       );
+      touchSessionActivity();
     } catch {
       // ignore storage quota
     }
@@ -1023,6 +1081,9 @@ int main() {
     downloadPlotBtn.setAttribute('aria-label', d.downloadPlotTitle);
     closePlotBtn.title = d.closePlotTitle;
     closePlotBtn.setAttribute('aria-label', d.closePlotTitle);
+    resetProjectBtn.title = d.resetProjectTitle;
+    resetProjectBtn.setAttribute('aria-label', d.resetProjectTitle);
+    syncPaneWindowStates();
     newFileLabelEl.textContent = d.newFile;
     uploadFileLabelEl.textContent = d.uploadFile;
     themeBtn.title = d.themeTitle;
@@ -1339,6 +1400,143 @@ int main() {
     document.documentElement.style.setProperty('--split-plot', state.splitPlot + '%');
   }
 
+  const PANE_ELS = {
+    editor: editorPaneEl,
+    stdin: stdinPaneEl,
+    plot: plotPaneEl,
+    console: consolePaneEl,
+  };
+
+  function isPaneVisible(key) {
+    const el = PANE_ELS[key];
+    return Boolean(el && !el.hidden);
+  }
+
+  function syncPaneWindowStates() {
+    const d = t();
+
+    // Clear maximize if that pane was closed/hidden
+    if (state.maximizedPane && !isPaneVisible(state.maximizedPane)) {
+      state.maximizedPane = null;
+    }
+
+    if (state.maximizedPane) {
+      workspaceEl.setAttribute('data-maximized', state.maximizedPane);
+    } else {
+      workspaceEl.removeAttribute('data-maximized');
+    }
+
+    for (const [key, el] of Object.entries(PANE_ELS)) {
+      const isMax = state.maximizedPane === key;
+      const isCol = !isMax && Boolean(state.collapsed[key]);
+      el.classList.toggle('is-maximized', isMax);
+      el.classList.toggle('is-collapsed', isCol);
+
+      const colBtn = el.querySelector(`[data-pane-collapse="${key}"]`);
+      if (colBtn) {
+        const title = isCol ? d.paneExpandTitle : d.paneCollapseTitle;
+        colBtn.title = title;
+        colBtn.setAttribute('aria-label', title);
+      }
+
+      const maxBtn = el.querySelector(`[data-pane-max="${key}"]`);
+      if (maxBtn) {
+        const title = isMax ? d.paneRestoreTitle : d.paneMaxTitle;
+        maxBtn.title = title;
+        maxBtn.setAttribute('aria-label', title);
+      }
+    }
+
+    const visibleIoPanes = ['stdin', 'plot', 'console'].filter((k) => isPaneVisible(k));
+    const allIoCollapsed =
+      !state.maximizedPane &&
+      visibleIoPanes.length > 0 &&
+      visibleIoPanes.every((k) => state.collapsed[k]);
+
+    ioAreaEl.classList.toggle('is-io-collapsed', allIoCollapsed);
+    workspaceEl.classList.toggle('has-io-collapsed', allIoCollapsed);
+    ioAreaEl.classList.toggle(
+      'has-console-collapsed',
+      !state.maximizedPane && !allIoCollapsed && Boolean(state.collapsed.console)
+    );
+
+    requestAnimationFrame(() => editor.refresh());
+  }
+
+  function togglePaneCollapse(paneKey) {
+    if (!PANE_ELS[paneKey]) return;
+    if (state.maximizedPane === paneKey) {
+      state.maximizedPane = null;
+    }
+    const nextCollapsed = !state.collapsed[paneKey];
+    state.collapsed[paneKey] = nextCollapsed;
+
+    // Never allow all visible panes to be collapsed simultaneously
+    if (nextCollapsed) {
+      const visibleKeys = ['editor', 'stdin', 'plot', 'console'].filter((k) => isPaneVisible(k));
+      const anyExpanded = visibleKeys.some((k) => !state.collapsed[k]);
+      if (!anyExpanded) {
+        const fallback = paneKey === 'editor' ? 'console' : 'editor';
+        state.collapsed[fallback] = false;
+      }
+    }
+
+    syncPaneWindowStates();
+  }
+
+  function togglePaneMaximize(paneKey) {
+    if (!PANE_ELS[paneKey] || !isPaneVisible(paneKey)) return;
+    if (state.maximizedPane === paneKey) {
+      state.maximizedPane = null;
+    } else {
+      state.collapsed[paneKey] = false;
+      state.maximizedPane = paneKey;
+    }
+    syncPaneWindowStates();
+  }
+
+  function resetAllProjectsAndCache() {
+    closeAllPopovers();
+    if (!window.confirm(t().resetProjectConfirm)) return;
+
+    if (state.isRunning || state.replRunning) stopExecution(false);
+    clearProjectCacheStorage();
+
+    state.workspaces = {
+      python: createDefaultWorkspace('python'),
+      cpp: createDefaultWorkspace('cpp'),
+      c: createDefaultWorkspace('c'),
+    };
+    state.collapsed = { editor: false, stdin: false, plot: false, console: false };
+    state.maximizedPane = null;
+    state.cmdHistory = [];
+    state.historyIdx = -1;
+    state.replHistory = [];
+    state.replHistoryIdx = -1;
+
+    closePlotPane();
+    consoleOutputEl.innerHTML = '';
+    replOutputEl.innerHTML = '';
+    if (pyWorker) {
+      state.replMore = false;
+      replPsEl.textContent = '>>>';
+      replCmdInputEl.value = '';
+      pyWorker.postMessage({ type: 'repl_reset' });
+    }
+
+    const w = ws();
+    stdinInputEl.value = w.files['input.txt'] || '';
+    updateStdinMeta();
+    updatePs1Path();
+    openFileInEditor(LANG_META[state.lang].file);
+    renderFileMenu();
+    syncSidePaneVisibility();
+    syncIdleRuntimeStatus();
+    updateMetrics(null, null);
+    touchSessionActivity(true);
+    editor.focus();
+  }
+
   function syncSidePaneVisibility() {
     const showPlot = state.plotOpen && state.plots.length > 0;
     const showStdin = !showPlot && state.mode === 'stdin' && state.consoleTab !== 'repl';
@@ -1351,7 +1549,7 @@ int main() {
       stdinInputEl.value = ws().files['input.txt'] || '';
       updateStdinMeta();
     }
-    requestAnimationFrame(() => editor.refresh());
+    syncPaneWindowStates();
   }
 
   function isImageFilename(path) {
@@ -1438,6 +1636,10 @@ int main() {
     state.plots.push({ dataUrl, title: title ? String(title) : '' });
     state.plotIndex = state.plots.length - 1;
     state.plotOpen = true;
+    state.collapsed.plot = false;
+    if (state.maximizedPane && state.maximizedPane !== 'plot') {
+      state.maximizedPane = null;
+    }
     renderPlotPane();
     syncSidePaneVisibility();
   }
@@ -1578,6 +1780,9 @@ int main() {
       state.plots = [];
       state.plotIndex = 0;
       plotImageEl.removeAttribute('src');
+    }
+    if (state.mode === 'stdin') {
+      state.collapsed.stdin = false;
     }
 
     syncSidePaneVisibility();
@@ -1802,17 +2007,37 @@ int main() {
     img.src = dataUrl;
     img.alt = title || 'Graphics output';
 
+    const actions = document.createElement('div');
+    actions.className = 'out-plot-actions';
+
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'out-plot-dl';
+    openBtn.title = t().openInGraphicsTitle;
+    openBtn.innerHTML =
+      `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>` +
+      `<span>${t().openInGraphics}</span>`;
+    openBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openPlotWithImage(dataUrl, title || '', { replaceAll: false });
+    });
+
     const dl = document.createElement('button');
     dl.type = 'button';
     dl.className = 'out-plot-dl';
-    dl.textContent = t().downloadPng;
+    dl.title = t().downloadPlotTitle;
+    dl.innerHTML =
+      `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>` +
+      `<span>${t().downloadPng}</span>`;
     dl.addEventListener('click', (e) => {
       e.stopPropagation();
       downloadDataUrlAsFile(dataUrl, title || `console_plot_${Date.now()}`);
     });
 
+    actions.appendChild(openBtn);
+    actions.appendChild(dl);
     card.appendChild(img);
-    card.appendChild(dl);
+    card.appendChild(actions);
     wrap.appendChild(card);
     outputTargetFor(channel).appendChild(wrap);
     scrollConsoleToBottom(channel);
@@ -2994,8 +3219,17 @@ int main() {
   }
 
   function runCurrentLanguage() {
+    touchSessionActivity();
     if (state.consoleTab === 'repl') {
       switchConsoleTab('terminal', { focus: false });
+    }
+    if (state.collapsed.console) {
+      state.collapsed.console = false;
+      syncPaneWindowStates();
+    }
+    if (state.maximizedPane === 'editor' || state.maximizedPane === 'stdin') {
+      state.maximizedPane = null;
+      syncPaneWindowStates();
     }
     const redir = state.mode === 'stdin' ? ' < input.txt' : '';
     const active = ws().activeFile;
@@ -3460,6 +3694,34 @@ int main() {
   });
 
   runBtn.addEventListener('click', toggleRunOrStop);
+  resetProjectBtn.addEventListener('click', resetAllProjectsAndCache);
+
+  workspaceEl.addEventListener('click', (e) => {
+    const colBtn = e.target.closest('[data-pane-collapse]');
+    if (colBtn) {
+      e.stopPropagation();
+      togglePaneCollapse(colBtn.dataset.paneCollapse);
+      return;
+    }
+    const maxBtn = e.target.closest('[data-pane-max]');
+    if (maxBtn) {
+      e.stopPropagation();
+      togglePaneMaximize(maxBtn.dataset.paneMax);
+      return;
+    }
+    const collapsedHeader = e.target.closest('.pane.is-collapsed > .pane-header');
+    if (collapsedHeader) {
+      const paneEl = collapsedHeader.closest('.pane[data-pane]');
+      if (paneEl && paneEl.dataset.pane) {
+        togglePaneCollapse(paneEl.dataset.pane);
+      }
+    }
+  });
+
+  window.addEventListener('pagehide', () => touchSessionActivity(true));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') touchSessionActivity(true);
+  });
 
   closeStdinBtn.addEventListener('click', () => applyMode('interactive'));
 

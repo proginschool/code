@@ -676,7 +676,7 @@ html.is-presentation-mode .status-dot {
   height: 8.5px;
 }
 
-html.is-presentation-mode .pane-editor .pane-actions,
+html.is-presentation-mode .pane-editor .pane-actions > :not(.pane-ctrl-btn),
 html.is-presentation-mode #helpBtn,
 html.is-presentation-mode #stdinHelpBtn {
   display: none !important;
@@ -689,7 +689,8 @@ html.is-presentation-mode .pane-editor .pane-header {
 html.is-presentation-mode .workspace[data-layout="side-right"] .pane-console .pane-header,
 html.is-presentation-mode .workspace[data-layout="stack-top"] .pane-console .pane-header,
 html.is-presentation-mode .workspace[data-layout="side-right"] .pane-stdin .pane-header,
-html.is-presentation-mode .workspace[data-layout="side-right"] .pane-plot .pane-header {
+html.is-presentation-mode .workspace[data-layout="side-right"] .pane-plot .pane-header,
+html.is-presentation-mode .workspace[data-maximized] .pane .pane-header {
   padding-right: 102px;
 }
 
@@ -765,6 +766,247 @@ html.is-presentation-mode .workspace[data-layout="side-right"] .pane-plot .pane-
 }
 
 .pane-console { flex: 1 1 0; min-width: 180px; min-height: 120px; }
+
+/* ---------------- PANE WINDOW CONTROLS (COLLAPSE / MAXIMIZE) ---------------- */
+.reset-project-btn:hover {
+  color: var(--status-err);
+  border-color: rgba(220, 38, 38, 0.35);
+}
+
+.pane-win-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--border-header);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.pane-ctrl-btn .icon-expand,
+.pane-ctrl-btn .icon-restore {
+  display: none;
+}
+
+.pane.is-collapsed .pane-ctrl-btn[data-pane-collapse] .icon-collapse {
+  display: none;
+}
+
+.pane.is-collapsed .pane-ctrl-btn[data-pane-collapse] .icon-expand {
+  display: block;
+}
+
+.pane.is-maximized .pane-ctrl-btn[data-pane-max] .icon-max {
+  display: none;
+}
+
+.pane.is-maximized .pane-ctrl-btn[data-pane-max] .icon-restore {
+  display: block;
+}
+
+/* Maximized Solo Pane */
+.workspace[data-maximized="editor"] > #mainSplitter,
+.workspace[data-maximized="editor"] > #ioArea {
+  display: none !important;
+}
+
+.workspace[data-maximized="editor"] > #editorPane {
+  flex: 1 1 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+
+.workspace[data-maximized="console"] > #editorPane,
+.workspace[data-maximized="console"] > #mainSplitter,
+.workspace[data-maximized="console"] #stdinPane,
+.workspace[data-maximized="console"] #plotPane,
+.workspace[data-maximized="console"] #stdinSplitter {
+  display: none !important;
+}
+
+.workspace[data-maximized="plot"] > #editorPane,
+.workspace[data-maximized="plot"] > #mainSplitter,
+.workspace[data-maximized="plot"] #stdinPane,
+.workspace[data-maximized="plot"] #consolePane,
+.workspace[data-maximized="plot"] #stdinSplitter {
+  display: none !important;
+}
+
+.workspace[data-maximized="stdin"] > #editorPane,
+.workspace[data-maximized="stdin"] > #mainSplitter,
+.workspace[data-maximized="stdin"] #plotPane,
+.workspace[data-maximized="stdin"] #consolePane,
+.workspace[data-maximized="stdin"] #stdinSplitter {
+  display: none !important;
+}
+
+.workspace[data-maximized="console"] > #ioArea,
+.workspace[data-maximized="plot"] > #ioArea,
+.workspace[data-maximized="stdin"] > #ioArea,
+.workspace[data-maximized="console"] #consolePane,
+.workspace[data-maximized="plot"] #plotPane,
+.workspace[data-maximized="stdin"] #stdinPane {
+  flex: 1 1 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+
+/* Collapsed Panes (Slim Horizontal Bar or Vertical Rail depending on Layout) */
+.pane.is-collapsed > :not(.pane-header) {
+  display: none !important;
+}
+
+.pane.is-collapsed .pane-header {
+  border-bottom: none;
+  cursor: pointer;
+}
+
+.pane.is-collapsed .pane-actions > :not([data-pane-collapse]),
+.pane.is-collapsed .pane-title-wrap .help-btn,
+.pane.is-collapsed .pane-title-wrap .plot-nav,
+.pane.is-collapsed .pane-title-wrap .pane-meta,
+.pane.is-collapsed .pane-title-wrap .pane-file-hint,
+.pane.is-collapsed .dropdown-chevron {
+  display: none !important;
+}
+
+/* Horizontal collapsed bars (stacked vertically) */
+.workspace[data-layout="stack-bottom"] > .pane-editor.is-collapsed,
+.workspace[data-layout="stack-top"] > .pane-editor.is-collapsed,
+.workspace[data-layout="side-right"] .io-area > .pane.is-collapsed,
+.workspace[data-layout="side-left"] .io-area > .pane.is-collapsed {
+  flex: 0 0 var(--pane-header-h) !important;
+  min-height: var(--pane-header-h) !important;
+  max-height: var(--pane-header-h) !important;
+}
+
+.workspace[data-layout="stack-bottom"] > .io-area.is-io-collapsed,
+.workspace[data-layout="stack-top"] > .io-area.is-io-collapsed {
+  flex: 0 0 var(--pane-header-h) !important;
+  min-height: var(--pane-header-h) !important;
+  max-height: var(--pane-header-h) !important;
+}
+
+.workspace[data-layout="stack-bottom"] > .io-area.is-io-collapsed .pane.is-collapsed,
+.workspace[data-layout="stack-top"] > .io-area.is-io-collapsed .pane.is-collapsed {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  min-height: var(--pane-header-h) !important;
+  max-height: var(--pane-header-h) !important;
+}
+
+.workspace[data-layout="stack-bottom"].has-io-collapsed > .pane-editor,
+.workspace[data-layout="stack-top"].has-io-collapsed > .pane-editor {
+  flex: 1 1 0 !important;
+  max-height: none !important;
+}
+
+/* Vertical collapsed rails (side-by-side) */
+.workspace[data-layout="side-right"] > .pane-editor.is-collapsed,
+.workspace[data-layout="side-left"] > .pane-editor.is-collapsed,
+.workspace[data-layout="stack-bottom"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed,
+.workspace[data-layout="stack-top"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed {
+  flex: 0 0 38px !important;
+  min-width: 38px !important;
+  max-width: 38px !important;
+}
+
+.workspace[data-layout="side-right"] > .io-area.is-io-collapsed,
+.workspace[data-layout="side-left"] > .io-area.is-io-collapsed {
+  flex: 0 0 38px !important;
+  min-width: 38px !important;
+  max-width: 38px !important;
+}
+
+.workspace[data-layout="side-right"] > .io-area.is-io-collapsed .pane.is-collapsed,
+.workspace[data-layout="side-left"] > .io-area.is-io-collapsed .pane.is-collapsed {
+  flex: 1 1 0 !important;
+  min-width: 38px !important;
+  max-width: 38px !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+
+.workspace[data-layout="side-right"].has-io-collapsed > .pane-editor,
+.workspace[data-layout="side-left"].has-io-collapsed > .pane-editor {
+  flex: 1 1 0 !important;
+  max-width: none !important;
+}
+
+/* Rotate collapsed header into sleek vertical rail when side-by-side */
+.workspace[data-layout="side-right"] > .pane-editor.is-collapsed .pane-header,
+.workspace[data-layout="side-left"] > .pane-editor.is-collapsed .pane-header,
+.workspace[data-layout="side-right"] > .io-area.is-io-collapsed .pane.is-collapsed .pane-header,
+.workspace[data-layout="side-left"] > .io-area.is-io-collapsed .pane.is-collapsed .pane-header,
+.workspace[data-layout="stack-bottom"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .pane-header,
+.workspace[data-layout="stack-top"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .pane-header {
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 8px 0;
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.workspace[data-layout="side-right"] > .pane-editor.is-collapsed .pane-title-wrap,
+.workspace[data-layout="side-left"] > .pane-editor.is-collapsed .pane-title-wrap,
+.workspace[data-layout="side-right"] > .io-area.is-io-collapsed .pane.is-collapsed .pane-title-wrap,
+.workspace[data-layout="side-left"] > .io-area.is-io-collapsed .pane.is-collapsed .pane-title-wrap,
+.workspace[data-layout="stack-bottom"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .pane-title-wrap,
+.workspace[data-layout="stack-top"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .pane-title-wrap {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  order: 2;
+  gap: 4px;
+}
+
+.workspace[data-layout="side-right"] > .pane-editor.is-collapsed .console-tabs,
+.workspace[data-layout="side-left"] > .pane-editor.is-collapsed .console-tabs,
+.workspace[data-layout="side-right"] > .io-area.is-io-collapsed .pane.is-collapsed .console-tabs,
+.workspace[data-layout="side-left"] > .io-area.is-io-collapsed .pane.is-collapsed .console-tabs,
+.workspace[data-layout="stack-bottom"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .console-tabs,
+.workspace[data-layout="stack-top"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .console-tabs {
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+}
+
+.workspace[data-layout="side-right"] > .io-area.is-io-collapsed .pane.is-collapsed .console-tab:not(.active),
+.workspace[data-layout="side-left"] > .io-area.is-io-collapsed .pane.is-collapsed .console-tab:not(.active),
+.workspace[data-layout="stack-bottom"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .console-tab:not(.active),
+.workspace[data-layout="stack-top"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .console-tab:not(.active) {
+  display: none;
+}
+
+.workspace[data-layout="side-right"] > .io-area.is-io-collapsed .pane.is-collapsed .console-tab.active,
+.workspace[data-layout="side-left"] > .io-area.is-io-collapsed .pane.is-collapsed .console-tab.active,
+.workspace[data-layout="stack-bottom"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .console-tab.active,
+.workspace[data-layout="stack-top"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .console-tab.active {
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+  color: var(--text-primary);
+}
+
+.workspace[data-layout="side-right"] > .pane-editor.is-collapsed .pane-actions,
+.workspace[data-layout="side-left"] > .pane-editor.is-collapsed .pane-actions,
+.workspace[data-layout="side-right"] > .io-area.is-io-collapsed .pane.is-collapsed .pane-actions,
+.workspace[data-layout="side-left"] > .io-area.is-io-collapsed .pane.is-collapsed .pane-actions,
+.workspace[data-layout="stack-bottom"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .pane-actions,
+.workspace[data-layout="stack-top"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .pane-actions {
+  order: 1;
+}
+
+/* When console is collapsed alongside open Plot/Stdin, let Plot/Stdin expand cleanly */
+.io-area.has-console-collapsed > .pane-plot:not(.is-collapsed),
+.io-area.has-console-collapsed > .pane-stdin:not(.is-collapsed) {
+  flex: 1 1 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+}
 
 /* ---------------- SPLITTERS ---------------- */
 .splitter {
@@ -1545,27 +1787,41 @@ body.is-resizing { user-select: none; }
 
 .out-plot-card img {
   display: block;
-  max-width: min(100%, 280px);
-  max-height: 190px;
+  max-width: min(100%, 420px);
+  max-height: 285px;
   width: auto;
   height: auto;
   object-fit: contain;
 }
 
-.out-plot-dl {
-  display: block;
-  width: 100%;
-  padding: 4px 8px;
+.out-plot-actions {
+  display: flex;
+  align-items: stretch;
   border-top: 1px solid #e2e8f0;
   background: #f8fafc;
+}
+
+.out-plot-dl {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 10px;
+  background: transparent;
   color: #3747a6;
   font-family: var(--font-ui);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 500;
   text-align: center;
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
   transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.out-plot-dl + .out-plot-dl {
+  border-left: 1px solid #e2e8f0;
 }
 
 .out-plot-dl:hover {
