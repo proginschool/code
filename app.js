@@ -428,6 +428,7 @@ int main() {
   const resetProjectBtn = document.getElementById('resetProjectBtn');
   const mainSplitterEl = document.getElementById('mainSplitter');
   const stdinSplitterEl = document.getElementById('stdinSplitter');
+  const plotSplitterEl = document.getElementById('plotSplitter');
   const stdinPaneEl = document.getElementById('stdinPane');
   const stdinPaneTitleEl = document.getElementById('stdinPaneTitle');
   const stdinHelpBtn = document.getElementById('stdinHelpBtn');
@@ -443,9 +444,6 @@ int main() {
   const plotPrevBtn = document.getElementById('plotPrevBtn');
   const plotCounterEl = document.getElementById('plotCounter');
   const plotNextBtn = document.getElementById('plotNextBtn');
-  const openImageBtn = document.getElementById('openImageBtn');
-  const openImageLabelEl = document.getElementById('openImageLabel');
-  const plotImageUploadInputEl = document.getElementById('plotImageUploadInput');
   const downloadPlotBtn = document.getElementById('downloadPlotBtn');
   const closePlotBtn = document.getElementById('closePlotBtn');
   const plotImageEl = document.getElementById('plotImage');
@@ -1074,9 +1072,6 @@ int main() {
     clearConsoleBtn.textContent = d.clear;
     closeStdinBtn.title = d.close;
     plotPaneTitleEl.textContent = d.plotPaneTitle;
-    openImageLabelEl.textContent = d.openImageLabel;
-    openImageBtn.title = d.openImageTitle;
-    openImageBtn.setAttribute('aria-label', d.openImageTitle);
     downloadPlotBtn.title = d.downloadPlotTitle;
     downloadPlotBtn.setAttribute('aria-label', d.downloadPlotTitle);
     closePlotBtn.title = d.closePlotTitle;
@@ -1539,11 +1534,13 @@ int main() {
 
   function syncSidePaneVisibility() {
     const showPlot = state.plotOpen && state.plots.length > 0;
-    const showStdin = !showPlot && state.mode === 'stdin' && state.consoleTab !== 'repl';
+    const showStdin = state.mode === 'stdin' && state.consoleTab !== 'repl';
 
-    plotPaneEl.hidden = !showPlot;
     stdinPaneEl.hidden = !showStdin;
-    stdinSplitterEl.hidden = !(showPlot || showStdin);
+    stdinSplitterEl.hidden = !showStdin;
+    plotPaneEl.hidden = !showPlot;
+    plotSplitterEl.hidden = !showPlot;
+    ioAreaEl.classList.toggle('has-both-side-panes', showStdin && showPlot);
 
     if (showStdin) {
       stdinInputEl.value = ws().files['input.txt'] || '';
@@ -1775,12 +1772,6 @@ int main() {
       btn.classList.toggle('active', btn.dataset.mode === state.mode);
     });
 
-    if (state.mode === 'stdin' && state.plotOpen) {
-      state.plotOpen = false;
-      state.plots = [];
-      state.plotIndex = 0;
-      plotImageEl.removeAttribute('src');
-    }
     if (state.mode === 'stdin') {
       state.collapsed.stdin = false;
     }
@@ -3519,11 +3510,8 @@ int main() {
       const ratio = isSideLayout
         ? ((e.clientY - rect.top) / rect.height) * 100
         : ((e.clientX - rect.left) / rect.width) * 100;
-      if (state.plotOpen) {
-        state.splitPlot = Math.min(78, Math.max(20, ratio));
-      } else {
-        state.splitStdin = Math.min(62, Math.max(18, ratio));
-      }
+      const maxRatio = state.plotOpen ? 36 : 55;
+      state.splitStdin = Math.min(maxRatio, Math.max(16, ratio));
       applySplitRatios();
     };
     const onPointerUp = () => {
@@ -3531,25 +3519,54 @@ int main() {
       dragging = false;
       stdinSplitterEl.classList.remove('is-dragging');
       document.body.classList.remove('is-resizing');
-      if (state.plotOpen) {
-        saveStorage('splitPlot', state.splitPlot.toFixed(1));
-      } else {
-        saveStorage('splitStdin', state.splitStdin.toFixed(1));
-      }
+      saveStorage('splitStdin', state.splitStdin.toFixed(1));
     };
     stdinSplitterEl.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     stdinSplitterEl.addEventListener('dblclick', () => {
-      if (state.plotOpen) {
-        state.splitPlot = 45;
-        applySplitRatios();
-        saveStorage('splitPlot', '45');
-      } else {
-        state.splitStdin = 34;
-        applySplitRatios();
-        saveStorage('splitStdin', '34');
-      }
+      state.splitStdin = 34;
+      applySplitRatios();
+      saveStorage('splitStdin', '34');
+    });
+  }
+
+  function setupPlotSplitter() {
+    let dragging = false;
+    const onPointerDown = (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      dragging = true;
+      plotSplitterEl.classList.add('is-dragging');
+      document.body.classList.add('is-resizing');
+      plotSplitterEl.setPointerCapture?.(e.pointerId);
+    };
+    const onPointerMove = (e) => {
+      if (!dragging) return;
+      const ioRect = ioAreaEl.getBoundingClientRect();
+      const plotRect = plotPaneEl.getBoundingClientRect();
+      const isSideLayout = state.layout === 'side-right' || state.layout === 'side-left';
+      const ratio = isSideLayout
+        ? ((e.clientY - plotRect.top) / ioRect.height) * 100
+        : ((e.clientX - plotRect.left) / ioRect.width) * 100;
+      const bothOpen = !stdinPaneEl.hidden && !plotPaneEl.hidden;
+      const maxRatio = bothOpen ? 48 : 74;
+      state.splitPlot = Math.min(maxRatio, Math.max(18, ratio));
+      applySplitRatios();
+    };
+    const onPointerUp = () => {
+      if (!dragging) return;
+      dragging = false;
+      plotSplitterEl.classList.remove('is-dragging');
+      document.body.classList.remove('is-resizing');
+      saveStorage('splitPlot', state.splitPlot.toFixed(1));
+    };
+    plotSplitterEl.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    plotSplitterEl.addEventListener('dblclick', () => {
+      state.splitPlot = 45;
+      applySplitRatios();
+      saveStorage('splitPlot', '45');
     });
   }
 
@@ -3638,15 +3655,6 @@ int main() {
 
   fileUploadInputEl.addEventListener('change', async () => {
     await handleUploadedFiles(fileUploadInputEl.files);
-  });
-
-  openImageBtn.addEventListener('click', () => {
-    plotImageUploadInputEl.value = '';
-    plotImageUploadInputEl.click();
-  });
-
-  plotImageUploadInputEl.addEventListener('change', async () => {
-    await handleUploadedFiles(plotImageUploadInputEl.files);
   });
 
   appHelpBtn.addEventListener('click', () => openHelpModal('app'));
@@ -3988,6 +3996,7 @@ int main() {
   updatePs1Path();
   setupMainSplitter();
   setupStdinSplitter();
+  setupPlotSplitter();
 
   // Eagerly preload core Python & C/C++ runtimes immediately on page open
   // so the first Run is fast (extra packages like numpy/requests still load on demand).

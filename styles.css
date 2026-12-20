@@ -740,29 +740,77 @@ html.is-presentation-mode .workspace[data-maximized] .pane .pane-header {
 .workspace[data-layout="side-right"] .pane-stdin,
 .workspace[data-layout="side-left"] .pane-stdin {
   flex: 0 0 var(--split-stdin);
-  min-height: 108px;
-  max-height: 62%;
+  min-height: 96px;
+  max-height: 58%;
 }
 
 .workspace[data-layout="stack-bottom"] .pane-stdin,
 .workspace[data-layout="stack-top"] .pane-stdin {
   flex: 0 0 var(--split-stdin);
-  min-width: 190px;
-  max-width: 58%;
+  min-width: 170px;
+  max-width: 55%;
 }
 
 .workspace[data-layout="side-right"] .pane-plot,
 .workspace[data-layout="side-left"] .pane-plot {
   flex: 0 0 var(--split-plot);
-  min-height: 150px;
-  max-height: 78%;
+  min-height: 130px;
+  max-height: 74%;
 }
 
 .workspace[data-layout="stack-bottom"] .pane-plot,
 .workspace[data-layout="stack-top"] .pane-plot {
   flex: 0 0 var(--split-plot);
-  min-width: 200px;
-  max-width: min(74%, calc(100% - 340px));
+  min-width: 180px;
+  max-width: min(74%, calc(100% - 300px));
+}
+
+/* Balanced axis-scoped sizing when BOTH Input Data and Graphics are open alongside Terminal */
+.workspace[data-layout="stack-bottom"] .io-area.has-both-side-panes .pane-stdin,
+.workspace[data-layout="stack-top"] .io-area.has-both-side-panes .pane-stdin {
+  max-width: 22%;
+}
+
+.workspace[data-layout="stack-bottom"] .io-area.has-both-side-panes .pane-plot,
+.workspace[data-layout="stack-top"] .io-area.has-both-side-panes .pane-plot {
+  max-width: 32%;
+}
+
+.workspace[data-layout="stack-bottom"] .io-area.has-both-side-panes .pane-stdin .pane-file-hint,
+.workspace[data-layout="stack-bottom"] .io-area.has-both-side-panes .pane-stdin .pane-meta,
+.workspace[data-layout="stack-top"] .io-area.has-both-side-panes .pane-stdin .pane-file-hint,
+.workspace[data-layout="stack-top"] .io-area.has-both-side-panes .pane-stdin .pane-meta {
+  display: none;
+}
+
+.workspace[data-layout="stack-bottom"] .io-area.has-both-side-panes .pane-header,
+.workspace[data-layout="stack-top"] .io-area.has-both-side-panes .pane-header {
+  padding: 0 7px;
+  gap: 4px;
+}
+
+.workspace[data-layout="stack-bottom"] .io-area.has-both-side-panes .console-tab,
+.workspace[data-layout="stack-bottom"] .io-area.has-both-side-panes .mode-btn,
+.workspace[data-layout="stack-top"] .io-area.has-both-side-panes .console-tab,
+.workspace[data-layout="stack-top"] .io-area.has-both-side-panes .mode-btn {
+  padding: 3px 6px;
+  font-size: 11px;
+}
+
+.workspace[data-layout="stack-bottom"] .io-area.has-both-side-panes .mini-btn,
+.workspace[data-layout="stack-top"] .io-area.has-both-side-panes .mini-btn {
+  padding: 3px 5px;
+  font-size: 11px;
+}
+
+.workspace[data-layout="side-right"] .io-area.has-both-side-panes .pane-stdin,
+.workspace[data-layout="side-left"] .io-area.has-both-side-panes .pane-stdin {
+  max-height: 28%;
+}
+
+.workspace[data-layout="side-right"] .io-area.has-both-side-panes .pane-plot,
+.workspace[data-layout="side-left"] .io-area.has-both-side-panes .pane-plot {
+  max-height: 38%;
 }
 
 .pane-console { flex: 1 1 0; min-width: 180px; min-height: 120px; }
@@ -820,7 +868,8 @@ html.is-presentation-mode .workspace[data-maximized] .pane .pane-header {
 .workspace[data-maximized="console"] > #mainSplitter,
 .workspace[data-maximized="console"] #stdinPane,
 .workspace[data-maximized="console"] #plotPane,
-.workspace[data-maximized="console"] #stdinSplitter {
+.workspace[data-maximized="console"] #stdinSplitter,
+.workspace[data-maximized="console"] #plotSplitter {
   display: none !important;
 }
 
@@ -828,7 +877,8 @@ html.is-presentation-mode .workspace[data-maximized] .pane .pane-header {
 .workspace[data-maximized="plot"] > #mainSplitter,
 .workspace[data-maximized="plot"] #stdinPane,
 .workspace[data-maximized="plot"] #consolePane,
-.workspace[data-maximized="plot"] #stdinSplitter {
+.workspace[data-maximized="plot"] #stdinSplitter,
+.workspace[data-maximized="plot"] #plotSplitter {
   display: none !important;
 }
 
@@ -836,7 +886,8 @@ html.is-presentation-mode .workspace[data-maximized] .pane .pane-header {
 .workspace[data-maximized="stdin"] > #mainSplitter,
 .workspace[data-maximized="stdin"] #plotPane,
 .workspace[data-maximized="stdin"] #consolePane,
-.workspace[data-maximized="stdin"] #stdinSplitter {
+.workspace[data-maximized="stdin"] #stdinSplitter,
+.workspace[data-maximized="stdin"] #plotSplitter {
   display: none !important;
 }
 
