@@ -243,6 +243,9 @@ int main() {
       compiledOk: (bin, ms) => `[ok] Compiled -> ./${bin} (${ms} ms)`,
       needHttpCpp: 'Інтерактивний ввід C/C++ недоступний у цьому режимі. Оновіть сторінку або перемкніться на «Вхідні дані».',
       downloadPng: 'Завантажити PNG',
+      plotPaneTitle: 'Pyplot',
+      downloadPlotTitle: 'Завантажити графік (PNG)',
+      closePlotTitle: 'Закрити Pyplot',
       fileTypeText: 'Текст',
     },
     en: {
@@ -388,6 +391,9 @@ int main() {
       compiledOk: (bin, ms) => `[ok] Compiled -> ./${bin} (${ms} ms)`,
       needHttpCpp: 'Interactive C/C++ input is unavailable in this environment. Reload the page or switch to "Input data" mode.',
       downloadPng: 'Download PNG',
+      plotPaneTitle: 'Pyplot',
+      downloadPlotTitle: 'Download plot (PNG)',
+      closePlotTitle: 'Close Pyplot',
       fileTypeText: 'Text',
     },
   };
@@ -406,6 +412,16 @@ int main() {
   const stdinLinesMetaEl = document.getElementById('stdinLinesMeta');
   const clearStdinBtn = document.getElementById('clearStdinBtn');
   const closeStdinBtn = document.getElementById('closeStdinBtn');
+
+  const plotPaneEl = document.getElementById('plotPane');
+  const plotPaneTitleEl = document.getElementById('plotPaneTitle');
+  const plotNavEl = document.getElementById('plotNav');
+  const plotPrevBtn = document.getElementById('plotPrevBtn');
+  const plotCounterEl = document.getElementById('plotCounter');
+  const plotNextBtn = document.getElementById('plotNextBtn');
+  const downloadPlotBtn = document.getElementById('downloadPlotBtn');
+  const closePlotBtn = document.getElementById('closePlotBtn');
+  const plotImageEl = document.getElementById('plotImage');
 
   const langDropdownEl = document.getElementById('langDropdown');
   const langTriggerEl = document.getElementById('langTrigger');
@@ -582,6 +598,11 @@ int main() {
     termZoom: parseInt(loadStorage('termZoom', '100'), 10) || 100,
     splitMain: parseFloat(loadStorage('splitMain', '56')) || 56,
     splitStdin: parseFloat(loadStorage('splitStdin', '34')) || 34,
+    splitPlot: parseFloat(loadStorage('splitPlot', '45')) || 45,
+    plotOpen: false,
+    plots: [],
+    plotIndex: 0,
+    clearPlotsOnNextImage: false,
     workspaces: loadWorkspaces(),
     presentationMode: false,
     savedZoomBeforePres: null,
@@ -986,6 +1007,11 @@ int main() {
     clearStdinBtn.textContent = d.clear;
     clearConsoleBtn.textContent = d.clear;
     closeStdinBtn.title = d.close;
+    plotPaneTitleEl.textContent = d.plotPaneTitle;
+    downloadPlotBtn.title = d.downloadPlotTitle;
+    downloadPlotBtn.setAttribute('aria-label', d.downloadPlotTitle);
+    closePlotBtn.title = d.closePlotTitle;
+    closePlotBtn.setAttribute('aria-label', d.closePlotTitle);
     newFileLabelEl.textContent = d.newFile;
     uploadFileLabelEl.textContent = d.uploadFile;
     themeBtn.title = d.themeTitle;
@@ -1299,6 +1325,79 @@ int main() {
   function applySplitRatios() {
     document.documentElement.style.setProperty('--split-main', state.splitMain + '%');
     document.documentElement.style.setProperty('--split-stdin', state.splitStdin + '%');
+    document.documentElement.style.setProperty('--split-plot', state.splitPlot + '%');
+  }
+
+  function syncSidePaneVisibility() {
+    const showPlot = state.plotOpen && state.plots.length > 0;
+    const showStdin = !showPlot && state.mode === 'stdin' && state.consoleTab !== 'repl';
+
+    plotPaneEl.hidden = !showPlot;
+    stdinPaneEl.hidden = !showStdin;
+    stdinSplitterEl.hidden = !(showPlot || showStdin);
+
+    if (showStdin) {
+      stdinInputEl.value = ws().files['input.txt'] || '';
+      updateStdinMeta();
+    }
+    requestAnimationFrame(() => editor.refresh());
+  }
+
+  function renderPlotPane() {
+    if (!state.plotOpen || state.plots.length === 0) return;
+    const idx = Math.max(0, Math.min(state.plots.length - 1, state.plotIndex));
+    state.plotIndex = idx;
+    plotImageEl.src = state.plots[idx];
+
+    const multi = state.plots.length > 1;
+    plotNavEl.hidden = !multi;
+    if (multi) {
+      plotCounterEl.textContent = `${idx + 1} / ${state.plots.length}`;
+      plotPrevBtn.disabled = idx === 0;
+      plotNextBtn.disabled = idx === state.plots.length - 1;
+    }
+  }
+
+  function openPlotWithImage(dataUrl) {
+    if (!dataUrl) return;
+    if (state.clearPlotsOnNextImage) {
+      state.plots = [];
+      state.clearPlotsOnNextImage = false;
+    }
+    state.plots.push(dataUrl);
+    state.plotIndex = state.plots.length - 1;
+    state.plotOpen = true;
+    renderPlotPane();
+    syncSidePaneVisibility();
+  }
+
+  function closePlotPane() {
+    state.plotOpen = false;
+    state.plots = [];
+    state.plotIndex = 0;
+    state.clearPlotsOnNextImage = false;
+    plotImageEl.removeAttribute('src');
+    syncSidePaneVisibility();
+  }
+
+  function downloadActivePlot() {
+    const dataUrl = state.plots[state.plotIndex];
+    if (!dataUrl) return;
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx < 0) return;
+    try {
+      const b64 = dataUrl.slice(commaIdx + 1);
+      const binStr = atob(b64);
+      const bytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) {
+        bytes[i] = binStr.charCodeAt(i);
+      }
+      const blob = new Blob([bytes], { type: 'image/png' });
+      const suffix = state.plots.length > 1 ? `_${state.plotIndex + 1}` : '';
+      triggerBlobDownload(blob, `pyplot${suffix}_${Date.now()}.png`, 'image/png');
+    } catch {
+      // ignore
+    }
   }
 
   function openFileInEditor(relPath) {
@@ -1360,9 +1459,7 @@ int main() {
     modeSwitchEl.hidden = isRepl;
     restartReplBtn.hidden = !isRepl;
 
-    const showStdin = !isRepl && state.mode === 'stdin';
-    stdinPaneEl.hidden = !showStdin;
-    stdinSplitterEl.hidden = !showStdin;
+    syncSidePaneVisibility();
 
     if (isRepl) {
       replBannerEl.textContent = `Python ${state.pyVersion}`;
@@ -1386,6 +1483,9 @@ int main() {
     state.lang = lang;
     saveStorage('lang', lang);
     syncLangIndicator(lang);
+    if (lang !== 'python' && state.plotOpen) {
+      closePlotPane();
+    }
     syncConsoleTabsVisibility();
 
     const w = ws();
@@ -1405,16 +1505,14 @@ int main() {
       btn.classList.toggle('active', btn.dataset.mode === state.mode);
     });
 
-    const showStdin = state.mode === 'stdin' && state.consoleTab !== 'repl';
-    stdinPaneEl.hidden = !showStdin;
-    stdinSplitterEl.hidden = !showStdin;
-
-    if (showStdin) {
-      stdinInputEl.value = ws().files['input.txt'] || '';
-      updateStdinMeta();
+    if (state.mode === 'stdin' && state.plotOpen) {
+      state.plotOpen = false;
+      state.plots = [];
+      state.plotIndex = 0;
+      plotImageEl.removeAttribute('src');
     }
 
-    requestAnimationFrame(() => editor.refresh());
+    syncSidePaneVisibility();
   }
 
   function updateStdinMeta() {
@@ -1810,13 +1908,13 @@ int main() {
   function getOrCreateWorker(langKey) {
     if (langKey === 'python') {
       if (!pyWorker) {
-        pyWorker = new Worker('./workers/py-worker.js?v=12');
+        pyWorker = new Worker('./workers/py-worker.js?v=13');
         bindWorkerEvents(pyWorker, 'python');
       }
       return pyWorker;
     }
     if (!cppWorker) {
-      cppWorker = new Worker('./workers/cpp-worker.js?v=11');
+      cppWorker = new Worker('./workers/cpp-worker.js?v=13');
       bindWorkerEvents(cppWorker, 'cpp');
     }
     return cppWorker;
@@ -1878,7 +1976,7 @@ int main() {
           appendErrorBlock(msg.text, ch);
           break;
         case 'image':
-          appendPlotImage(msg.dataUrl, ch);
+          openPlotWithImage(msg.dataUrl);
           break;
         case 'stdin_request':
           activeStdinReq = {
@@ -2077,6 +2175,7 @@ int main() {
 
   async function runPythonInWorker({ code, filename, argv, mode, stdin }) {
     const w = ws();
+    state.clearPlotsOnNextImage = true;
     const res = await new Promise((resolve) => {
       currentRunPromiseResolve = resolve;
       const worker = getOrCreateWorker('python');
@@ -3095,7 +3194,11 @@ int main() {
       const ratio = isSideLayout
         ? ((e.clientY - rect.top) / rect.height) * 100
         : ((e.clientX - rect.left) / rect.width) * 100;
-      state.splitStdin = Math.min(62, Math.max(18, ratio));
+      if (state.plotOpen) {
+        state.splitPlot = Math.min(78, Math.max(20, ratio));
+      } else {
+        state.splitStdin = Math.min(62, Math.max(18, ratio));
+      }
       applySplitRatios();
     };
     const onPointerUp = () => {
@@ -3103,15 +3206,25 @@ int main() {
       dragging = false;
       stdinSplitterEl.classList.remove('is-dragging');
       document.body.classList.remove('is-resizing');
-      saveStorage('splitStdin', state.splitStdin.toFixed(1));
+      if (state.plotOpen) {
+        saveStorage('splitPlot', state.splitPlot.toFixed(1));
+      } else {
+        saveStorage('splitStdin', state.splitStdin.toFixed(1));
+      }
     };
     stdinSplitterEl.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     stdinSplitterEl.addEventListener('dblclick', () => {
-      state.splitStdin = 34;
-      applySplitRatios();
-      saveStorage('splitStdin', '34');
+      if (state.plotOpen) {
+        state.splitPlot = 45;
+        applySplitRatios();
+        saveStorage('splitPlot', '45');
+      } else {
+        state.splitStdin = 34;
+        applySplitRatios();
+        saveStorage('splitStdin', '34');
+      }
     });
   }
 
@@ -3268,6 +3381,20 @@ int main() {
 
   clearConsoleBtn.addEventListener('click', clearConsole);
   restartReplBtn.addEventListener('click', restartRepl);
+  closePlotBtn.addEventListener('click', closePlotPane);
+  downloadPlotBtn.addEventListener('click', downloadActivePlot);
+  plotPrevBtn.addEventListener('click', () => {
+    if (state.plotIndex > 0) {
+      state.plotIndex--;
+      renderPlotPane();
+    }
+  });
+  plotNextBtn.addEventListener('click', () => {
+    if (state.plotIndex < state.plots.length - 1) {
+      state.plotIndex++;
+      renderPlotPane();
+    }
+  });
 
   tabTerminalBtn.addEventListener('click', () => switchConsoleTab('terminal'));
   tabReplBtn.addEventListener('click', () => switchConsoleTab('repl'));

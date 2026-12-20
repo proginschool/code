@@ -11,6 +11,7 @@
   --app-height: 100dvh;
   --split-main: 56%;
   --split-stdin: 34%;
+  --split-plot: 45%;
   --editor-font-size: 13.5px;
   --term-font-size: 13px;
 
@@ -687,7 +688,8 @@ html.is-presentation-mode .pane-editor .pane-header {
 
 html.is-presentation-mode .workspace[data-layout="side-right"] .pane-console .pane-header,
 html.is-presentation-mode .workspace[data-layout="stack-top"] .pane-console .pane-header,
-html.is-presentation-mode .workspace[data-layout="side-right"] .pane-stdin .pane-header {
+html.is-presentation-mode .workspace[data-layout="side-right"] .pane-stdin .pane-header,
+html.is-presentation-mode .workspace[data-layout="side-right"] .pane-plot .pane-header {
   padding-right: 102px;
 }
 
@@ -746,6 +748,20 @@ html.is-presentation-mode .workspace[data-layout="side-right"] .pane-stdin .pane
   flex: 0 0 var(--split-stdin);
   min-width: 190px;
   max-width: 58%;
+}
+
+.workspace[data-layout="side-right"] .pane-plot,
+.workspace[data-layout="side-left"] .pane-plot {
+  flex: 0 0 var(--split-plot);
+  min-height: 150px;
+  max-height: 78%;
+}
+
+.workspace[data-layout="stack-bottom"] .pane-plot,
+.workspace[data-layout="stack-top"] .pane-plot {
+  flex: 0 0 var(--split-plot);
+  min-width: 200px;
+  max-width: min(74%, calc(100% - 340px));
 }
 
 .pane-console { flex: 1 1 0; min-width: 180px; min-height: 120px; }
@@ -1212,6 +1228,59 @@ body.is-resizing { user-select: none; }
 /* ---------------- INPUT DATA BLOCK ---------------- */
 .pane-stdin {
   background: var(--bg-stdin);
+}
+
+/* ---------------- DEDICATED PYPLOT BLOCK ---------------- */
+.pane-plot {
+  background: #ffffff;
+}
+
+[data-theme="dark"] .pane-plot {
+  background: #141923;
+}
+
+.plot-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+}
+
+.plot-nav[hidden] {
+  display: none !important;
+}
+
+.plot-dl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.plot-viewport {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+[data-theme="dark"] .plot-viewport {
+  background: #141923;
+}
+
+.plot-image {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+  border-radius: var(--radius-sm);
+  user-select: none;
 }
 
 .stdin-textarea {
@@ -1794,6 +1863,14 @@ body.is-resizing { user-select: none; }
     flex: 0 0 34%;
     max-width: none;
     min-width: 0;
+  }
+
+  .workspace[data-layout="stack-bottom"] .pane-plot,
+  .workspace[data-layout="stack-top"] .pane-plot {
+    flex: 0 0 48%;
+    max-width: none;
+    min-width: 0;
+    min-height: 180px;
   }
 
   .pane-header {

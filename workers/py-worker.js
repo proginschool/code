@@ -234,7 +234,7 @@ def _setup_matplotlib_hook():
                 for num in plt.get_fignums():
                     fig = plt.figure(num)
                     buf = io.BytesIO()
-                    fig.savefig(buf, format="png", dpi=130, bbox_inches="tight")
+                    fig.savefig(buf, format="png", dpi=180, bbox_inches="tight", facecolor="white")
                     buf.seek(0)
                     b64 = base64.b64encode(buf.read()).decode("ascii")
                     _js_emit_image("data:image/png;base64," + b64)
