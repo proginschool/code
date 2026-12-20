@@ -18,11 +18,12 @@ let waitDurationMs = 0;
 let requestsPatched = false;
 let stdinTransport = 'none'; // 'sab' | 'native' | 'sw' | 'none'
 let stdinSeq = 0;
+let activeChannel = 'terminal'; // 'terminal' | 'repl'
 
 const textDecoder = new TextDecoder('utf-8');
 
 function post(type, payload = {}) {
-  self.postMessage({ type, ...payload });
+  self.postMessage({ type, channel: activeChannel, ...payload });
 }
 
 function probeSyncEndpoint(url) {
@@ -140,7 +141,9 @@ import json
 import base64
 import shutil
 import builtins
+import codeop
 import linecache
+import pydoc
 import traceback
 import tracemalloc
 
@@ -385,10 +388,144 @@ def _run_user_code(source_code, filename, argv_list, mode, prepared_stdin, has_m
 
     vfs_out = _sync_vfs_out()
     return json.dumps({"exitCode": exit_code, "peakMemoryBytes": peak_bytes, "vfs": json.loads(vfs_out)})
+
+# ---------------- INTERACTIVE PYTHON REPL (codeop) ----------------
+_repl_ns = {"__name__": "__main__", "__doc__": None, "__package__": None}
+_repl_buf = []
+_repl_compiler = codeop.CommandCompiler()
+
+def _repl_get_version():
+    return sys.version.split()[0]
+
+def _repl_reset():
+    global _repl_ns, _repl_buf
+    _repl_ns = {"__name__": "__main__", "__doc__": None, "__package__": None}
+    _repl_buf = []
+    return _repl_get_version()
+
+def _repl_cancel_buf():
+    global _repl_buf
+    _repl_buf = []
+
+def _repl_candidate_source(line):
+    return "\\n".join(_repl_buf + [line])
+
+def _repl_push(line, has_mpl, vfs_json, cwd_rel):
+    global _repl_buf, _repl_ns
+    orig_stdout = sys.stdout
+    orig_stderr = sys.stderr
+    orig_stdin = sys.stdin
+    orig_input = builtins.input
+    orig_displayhook = sys.displayhook
+    orig_help = getattr(builtins, "help", None)
+
+    if len(_repl_buf) == 0 and line.strip() == "":
+        return json.dumps({"more": False, "exitCode": 0, "reset": False, "vfs": None})
+
+    # Pressing Enter on an auto-indented blank line (only spaces) finishes a compound block cleanly
+    effective_line = "" if (len(_repl_buf) > 0 and line.strip() == "") else line
+    _repl_buf.append(effective_line)
+    source = "\\n".join(_repl_buf)
+
+    sys.stdout = _StreamOut(_js_stdout)
+    sys.stderr = _StreamOut(_js_stderr)
+
+    try:
+        try:
+            code_obj = _repl_compiler(source, "<stdin>", "single")
+        except (OverflowError, SyntaxError, ValueError) as exc:
+            _repl_buf = []
+            formatted = "".join(traceback.format_exception_only(type(exc), exc))
+            sys.stderr.write(formatted)
+            return json.dumps({"more": False, "exitCode": 1, "reset": False, "vfs": None})
+
+        if code_obj is None:
+            return json.dumps({"more": True, "exitCode": 0, "reset": False, "vfs": None})
+
+        _repl_buf = []
+        _sync_vfs_in(vfs_json, cwd_rel)
+        sys.stdin = _InteractiveStdin()
+
+        def _custom_input(prompt=""):
+            if prompt:
+                sys.stdout.write(str(prompt))
+                sys.stdout.flush()
+            in_line = sys.stdin.readline()
+            if in_line == "":
+                raise EOFError("EOF when reading a line")
+            return in_line.rstrip("\\r\\n")
+
+        def _repl_displayhook(val):
+            if val is not None:
+                _repl_ns["_"] = val
+                builtins._ = val
+                sys.stdout.write(repr(val) + "\\n")
+
+        def _repl_help(obj=None):
+            if obj is None:
+                sys.stdout.write("Use help(object) to inspect a Python object, function, or module.\\n")
+                return
+            try:
+                sys.stdout.write(pydoc.plain(pydoc.render_doc(obj)) + "\\n")
+            except Exception as err:
+                sys.stderr.write(str(err) + "\\n")
+
+        builtins.input = _custom_input
+        sys.displayhook = _repl_displayhook
+        builtins.help = _repl_help
+
+        if has_mpl:
+            _setup_matplotlib_hook()
+
+        exit_code = 0
+        was_reset = False
+        try:
+            exec(code_obj, _repl_ns)
+        except SystemExit:
+            _repl_reset()
+            was_reset = True
+            exit_code = 0
+        except BaseException as exc:
+            tb_list = traceback.extract_tb(exc.__traceback__)
+            start_idx = 0
+            for idx, frame in enumerate(tb_list):
+                if frame.filename == "<stdin>" or frame.filename.startswith(WORK_ROOT):
+                    start_idx = idx
+                    break
+            relevant_frames = tb_list[start_idx:]
+            if relevant_frames:
+                formatted = "Traceback (most recent call last):\\n"
+                formatted += "".join(traceback.format_list(relevant_frames))
+                formatted += "".join(traceback.format_exception_only(type(exc), exc))
+            else:
+                formatted = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+            sys.stderr.write(formatted)
+            exit_code = 1
+        finally:
+            if "matplotlib.pyplot" in sys.modules:
+                try:
+                    import matplotlib.pyplot as plt
+                    if plt.get_fignums():
+                        _setup_matplotlib_hook()
+                        plt.show()
+                except Exception:
+                    pass
+
+        vfs_out = json.loads(_sync_vfs_out())
+        return json.dumps({"more": False, "exitCode": exit_code, "reset": was_reset, "vfs": vfs_out})
+    finally:
+        sys.stdout = orig_stdout
+        sys.stderr = orig_stderr
+        sys.stdin = orig_stdin
+        builtins.input = orig_input
+        sys.displayhook = orig_displayhook
+        if orig_help is not None:
+            builtins.help = orig_help
 `);
 
     pyodide = instance;
-    post('ready', { lang: 'python' });
+    const pyVersion = instance.runPython('_repl_get_version()');
+    post('ready', { lang: 'python', pyVersion: String(pyVersion || '3.12.7') });
     return instance;
   })();
 
@@ -530,6 +667,7 @@ self.onmessage = async (event) => {
   }
 
   if (msg.type === 'run') {
+    activeChannel = 'terminal';
     if (msg.sab) {
       sharedBuffer = msg.sab;
       ctrlArray = new Int32Array(sharedBuffer, 0, 2);
@@ -589,5 +727,86 @@ self.onmessage = async (event) => {
     } catch (err) {
       post('error', { message: err && err.message ? err.message : String(err) });
     }
+    return;
+  }
+
+  if (msg.type === 'repl_eval') {
+    activeChannel = 'repl';
+    if (msg.sab) {
+      sharedBuffer = msg.sab;
+      ctrlArray = new Int32Array(sharedBuffer, 0, 2);
+      dataArray = new Uint8Array(sharedBuffer, 8);
+    }
+    interactiveEof = false;
+    waitDurationMs = 0;
+    stdinTransport = resolveStdinTransport(!!msg.preferNativeStdin);
+
+    try {
+      const py = await ensurePyodide();
+      const line = typeof msg.line === 'string' ? msg.line : '';
+      const vfsJson = JSON.stringify(msg.vfs || { files: {}, dirs: [] });
+      const cwdRel = msg.cwd || '';
+
+      const peekFn = py.globals.get('_repl_candidate_source');
+      let candidateSource = line;
+      try {
+        candidateSource = String(peekFn(line) || line);
+      } finally {
+        peekFn.destroy();
+      }
+
+      const hasMpl = await preloadImportsIfNeeded(py, candidateSource);
+
+      post('status', { state: 'running', textKey: 'running' });
+      const startTime = performance.now();
+
+      const pushFn = py.globals.get('_repl_push');
+      let rawResult = '';
+      try {
+        rawResult = pushFn(line, hasMpl, vfsJson, cwdRel);
+      } finally {
+        pushFn.destroy();
+      }
+
+      const cpuMs = Math.max(0, Math.round(performance.now() - startTime - waitDurationMs));
+      const parsed = JSON.parse(rawResult);
+      const pyVersion = String(py.runPython('_repl_get_version()') || '3.12.7');
+
+      post('repl_done', {
+        more: !!parsed.more,
+        exitCode: parsed.exitCode || 0,
+        reset: !!parsed.reset,
+        elapsedMs: cpuMs,
+        vfs: parsed.vfs || null,
+        pyVersion,
+      });
+    } catch (err) {
+      post('repl_error', { message: err && err.message ? err.message : String(err) });
+    }
+    return;
+  }
+
+  if (msg.type === 'repl_reset') {
+    activeChannel = 'repl';
+    try {
+      const py = await ensurePyodide();
+      const pyVersion = String(py.runPython('_repl_reset()') || '3.12.7');
+      post('repl_reset_done', { pyVersion });
+    } catch (err) {
+      post('repl_error', { message: err && err.message ? err.message : String(err) });
+    }
+    return;
+  }
+
+  if (msg.type === 'repl_cancel') {
+    activeChannel = 'repl';
+    if (pyodide) {
+      try {
+        pyodide.runPython('_repl_cancel_buf()');
+      } catch {
+        // ignore
+      }
+    }
+    post('repl_cancel_done');
   }
 };

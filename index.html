@@ -29,7 +29,7 @@
     href="https://cdn.jsdelivr.net/npm/codemirror@5.65.18/lib/codemirror.min.css"
     crossorigin="anonymous"
   />
-  <link rel="stylesheet" href="./styles.css?v=10" />
+  <link rel="stylesheet" href="./styles.css?v=11" />
 </head>
 <body>
   <div class="app-shell">
@@ -366,16 +366,23 @@
         <!-- Secondary Splitter -->
         <div class="splitter splitter-sub" id="stdinSplitter" role="separator" hidden></div>
 
-        <!-- Hardcore Terminal Panel -->
+        <!-- Hardcore Terminal & Python Console Panel -->
         <div class="pane pane-console" id="consolePane">
           <div class="pane-header">
             <div class="pane-title-wrap">
-              <span class="pane-title" id="consolePaneTitle">Термінал</span>
+              <div class="console-tabs" id="consoleTabs" role="tablist">
+                <button type="button" class="console-tab active" role="tab" aria-selected="true" data-tab="terminal" id="tabTerminalBtn">
+                  Термінал
+                </button>
+                <button type="button" class="console-tab" role="tab" aria-selected="false" data-tab="repl" id="tabReplBtn">
+                  Консоль
+                </button>
+              </div>
               <button type="button" class="help-btn" id="helpBtn" aria-haspopup="dialog" aria-label="Terminal help">?</button>
             </div>
 
             <div class="pane-actions">
-              <!-- Input Mode Switch -->
+              <!-- Input Mode Switch (Terminal tab) -->
               <div class="mode-switch" role="group" id="modeSwitch">
                 <button type="button" class="mode-btn active" data-mode="interactive" id="modeInteractiveBtn">
                   Інтерактивний
@@ -384,6 +391,9 @@
                   Вхідні дані
                 </button>
               </div>
+
+              <!-- Restart Python REPL Session (Console tab) -->
+              <button type="button" class="mini-btn" id="restartReplBtn" hidden>Скинути</button>
 
               <button type="button" class="mini-btn" id="clearConsoleBtn">Очистити</button>
             </div>
@@ -411,6 +421,31 @@
                 data-lpignore="true"
                 data-1p-ignore="true"
                 aria-label="Terminal command"
+              ></textarea>
+            </div>
+          </div>
+
+          <!-- Python Interactive REPL Console Body -->
+          <div class="console-body repl-body" id="replBody" tabindex="0" aria-live="polite" hidden>
+            <div class="repl-banner" id="replBanner">Python 3.12.7</div>
+            <div class="console-output" id="replOutput"></div>
+
+            <div class="shell-prompt-row repl-prompt-row" id="replPromptRow">
+              <span class="repl-ps" id="replPs" aria-hidden="true">&gt;&gt;&gt;</span>
+              <textarea
+                id="replCmdInput"
+                class="shell-input repl-input"
+                rows="1"
+                inputmode="text"
+                enterkeyhint="send"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                spellcheck="false"
+                data-form-type="other"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                aria-label="Python console input"
               ></textarea>
             </div>
           </div>
@@ -515,6 +550,6 @@
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.18/addon/selection/active-line.min.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.18/addon/comment/comment.min.js" crossorigin="anonymous"></script>
 
-  <script src="./app.js?v=9"></script>
+  <script src="./app.js?v=12"></script>
 </body>
 </html>

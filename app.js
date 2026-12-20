@@ -108,6 +108,10 @@ int main() {
         '<p class="help-prose">Дані з цього блоку <strong>автоматично</strong> передаються у стандартні функції введення (<code>input()</code>, <code>cin</code>, <code>scanf()</code>) — відкривати файл у коді не потрібно.</p>' +
         '<p class="help-prose">Вміст зберігається у файлі <code>input.txt</code>, тому за потреби до нього також можна звертатися в терміналі (наприклад, <code>&lt; input.txt</code>).</p>',
       consoleTitle: 'Термінал',
+      tabRepl: 'Консоль',
+      tabReplTitle: 'Інтерактивна консоль Python (>>>)',
+      restartRepl: 'Скинути',
+      restartReplTitle: 'Перезапустити консоль Python (очистити змінні)',
       modeInteractive: 'Інтерактивний',
       modeInteractiveTitle: 'Вводити дані прямо в терміналі під час виконання',
       modeStdin: 'Вхідні дані',
@@ -255,6 +259,10 @@ int main() {
         '<p class="help-prose">Data entered here is <strong>automatically</strong> fed into standard input functions (<code>input()</code>, <code>cin</code>, <code>scanf()</code>) — you do not need to open a file in your code.</p>' +
         '<p class="help-prose">The content is saved in <code>input.txt</code>, so you can also reference it directly in the terminal (e.g. <code>&lt; input.txt</code>).</p>',
       consoleTitle: 'Terminal',
+      tabRepl: 'Console',
+      tabReplTitle: 'Interactive Python console (>>>)',
+      restartRepl: 'Reset',
+      restartReplTitle: 'Restart Python console (clear variables)',
       modeInteractive: 'Interactive',
       modeInteractiveTitle: 'Type input directly inside the terminal during execution',
       modeStdin: 'Input data',
@@ -465,7 +473,10 @@ int main() {
   const termZoomResetBtn = document.getElementById('termZoomResetBtn');
   const termZoomInBtn = document.getElementById('termZoomInBtn');
 
-  const consolePaneTitleEl = document.getElementById('consolePaneTitle');
+  const consoleTabsEl = document.getElementById('consoleTabs');
+  const tabTerminalBtn = document.getElementById('tabTerminalBtn');
+  const tabReplBtn = document.getElementById('tabReplBtn');
+  const restartReplBtn = document.getElementById('restartReplBtn');
   const helpBtn = document.getElementById('helpBtn');
   const helpModalEl = document.getElementById('helpModal');
   const helpModalTitleEl = document.getElementById('helpModalTitle');
@@ -485,6 +496,13 @@ int main() {
   const shellPromptRowEl = document.getElementById('shellPromptRow');
   const ps1PathEl = document.getElementById('ps1Path');
   const terminalCmdInputEl = document.getElementById('terminalCmdInput');
+
+  const replBodyEl = document.getElementById('replBody');
+  const replBannerEl = document.getElementById('replBanner');
+  const replOutputEl = document.getElementById('replOutput');
+  const replPromptRowEl = document.getElementById('replPromptRow');
+  const replPsEl = document.getElementById('replPs');
+  const replCmdInputEl = document.getElementById('replCmdInput');
 
   // ---------------- STORAGE & ISOLATED PER-LANGUAGE WORKSPACES ----------------
   function loadStorage(key, fallback) {
@@ -572,6 +590,14 @@ int main() {
     waitingInput: false,
     cmdHistory: [],
     historyIdx: -1,
+    consoleTab: 'terminal',
+    pyVersion: '3.12.7',
+    replMore: false,
+    replRunning: false,
+    replHistory: [],
+    replHistoryIdx: -1,
+    replLastLine: '',
+    replQueue: [],
   };
 
   if (!LANG_META[state.lang]) state.lang = 'python';
@@ -930,7 +956,11 @@ int main() {
     stdinPaneTitleEl.textContent = d.stdinPaneTitle;
     stdinHelpBtn.title = d.stdinHelpTitle;
     stdinInputEl.removeAttribute('placeholder');
-    consolePaneTitleEl.textContent = d.consoleTitle;
+    tabTerminalBtn.textContent = d.consoleTitle;
+    tabReplBtn.textContent = d.tabRepl;
+    tabReplBtn.title = d.tabReplTitle;
+    restartReplBtn.textContent = d.restartRepl;
+    restartReplBtn.title = d.restartReplTitle;
     appHelpBtn.title = d.appHelpTitle;
     appHelpBtn.setAttribute('aria-label', d.appHelpTitle);
     modeInteractiveBtn.textContent = d.modeInteractive;
@@ -1304,13 +1334,59 @@ int main() {
     });
   }
 
+  function syncConsoleTabsVisibility() {
+    const isPy = state.lang === 'python';
+    tabReplBtn.hidden = !isPy;
+    consoleTabsEl.classList.toggle('is-single-tab', !isPy);
+    if (!isPy && state.consoleTab === 'repl') {
+      switchConsoleTab('terminal');
+    } else {
+      switchConsoleTab(state.consoleTab, { focus: false });
+    }
+  }
+
+  function switchConsoleTab(tab, { focus = true } = {}) {
+    const target = tab === 'repl' && state.lang === 'python' ? 'repl' : 'terminal';
+    state.consoleTab = target;
+    const isRepl = target === 'repl';
+
+    tabTerminalBtn.classList.toggle('active', !isRepl);
+    tabTerminalBtn.setAttribute('aria-selected', String(!isRepl));
+    tabReplBtn.classList.toggle('active', isRepl);
+    tabReplBtn.setAttribute('aria-selected', String(isRepl));
+
+    consoleBodyEl.hidden = isRepl;
+    replBodyEl.hidden = !isRepl;
+    modeSwitchEl.hidden = isRepl;
+    restartReplBtn.hidden = !isRepl;
+
+    const showStdin = !isRepl && state.mode === 'stdin';
+    stdinPaneEl.hidden = !showStdin;
+    stdinSplitterEl.hidden = !showStdin;
+
+    if (isRepl) {
+      replBannerEl.textContent = `Python ${state.pyVersion}`;
+      preloadRuntime('python');
+      scrollConsoleToBottom('repl');
+      if (focus && !state.replRunning && !state.waitingInput) {
+        requestAnimationFrame(() => replCmdInputEl.focus());
+      }
+    } else {
+      scrollConsoleToBottom('terminal');
+      if (focus && !state.isRunning && !state.waitingInput) {
+        requestAnimationFrame(() => terminalCmdInputEl.focus());
+      }
+    }
+  }
+
   function applyLang(lang) {
     if (!LANG_META[lang]) return;
-    if (state.isRunning) stopExecution(false);
+    if (state.isRunning || state.replRunning) stopExecution(false);
 
     state.lang = lang;
     saveStorage('lang', lang);
     syncLangIndicator(lang);
+    syncConsoleTabsVisibility();
 
     const w = ws();
     stdinInputEl.value = w.files['input.txt'] || '';
@@ -1329,7 +1405,7 @@ int main() {
       btn.classList.toggle('active', btn.dataset.mode === state.mode);
     });
 
-    const showStdin = state.mode === 'stdin';
+    const showStdin = state.mode === 'stdin' && state.consoleTab !== 'repl';
     stdinPaneEl.hidden = !showStdin;
     stdinSplitterEl.hidden = !showStdin;
 
@@ -1444,11 +1520,41 @@ int main() {
     shellPromptRowEl.hidden = running;
     if (!running) {
       removeInlineInput();
-      scrollConsoleToBottom();
+      scrollConsoleToBottom('terminal');
     }
   }
 
+  function setReplRunningUI(running) {
+    state.replRunning = running;
+    const d = t();
+    const busy = running || state.isRunning;
+    runBtn.classList.toggle('is-running', busy);
+    runLabelEl.textContent = busy ? d.stop : d.run;
+    runBtn.title = busy ? d.stopTitle : d.runTitle;
+    replPromptRowEl.hidden = running;
+    if (!running) {
+      removeInlineInput();
+      scrollConsoleToBottom('repl');
+    }
+  }
+
+  function outputTargetFor(channel = 'terminal') {
+    return channel === 'repl' ? replOutputEl : consoleOutputEl;
+  }
+
+  function bodyTargetFor(channel = 'terminal') {
+    return channel === 'repl' ? replBodyEl : consoleBodyEl;
+  }
+
   function clearConsole() {
+    if (state.consoleTab === 'repl') {
+      if (!state.replRunning) removeInlineInput();
+      replOutputEl.innerHTML = '';
+      if (!state.replRunning) {
+        requestAnimationFrame(() => replCmdInputEl.focus());
+      }
+      return;
+    }
     removeInlineInput();
     consoleOutputEl.innerHTML = '';
     if (!state.isRunning) {
@@ -1468,37 +1574,51 @@ int main() {
     cmdSpan.textContent = cmdText;
     line.appendChild(cmdSpan);
     consoleOutputEl.appendChild(line);
-    scrollConsoleToBottom();
+    scrollConsoleToBottom('terminal');
   }
 
-  function appendConsole(text, className = 'out-chunk') {
+  function appendReplEcho(promptText, codeLine) {
+    const line = document.createElement('div');
+    line.className = 'repl-cmd-line';
+    const ps = document.createElement('span');
+    ps.className = 'repl-ps';
+    ps.textContent = promptText;
+    const codeSpan = document.createElement('span');
+    codeSpan.textContent = codeLine;
+    line.appendChild(ps);
+    line.appendChild(codeSpan);
+    replOutputEl.appendChild(line);
+    scrollConsoleToBottom('repl');
+  }
+
+  function appendConsole(text, className = 'out-chunk', channel = 'terminal') {
     if (!text) return;
     const span = document.createElement('span');
     span.className = className;
     span.textContent = text;
-    consoleOutputEl.appendChild(span);
-    scrollConsoleToBottom();
+    outputTargetFor(channel).appendChild(span);
+    scrollConsoleToBottom(channel);
   }
 
-  function appendErrorBlock(text) {
+  function appendErrorBlock(text, channel = 'terminal') {
     if (!text) return;
     const div = document.createElement('div');
     div.className = 'out-err-block';
     div.textContent = text.replace(/\n$/, '');
-    consoleOutputEl.appendChild(div);
-    scrollConsoleToBottom();
+    outputTargetFor(channel).appendChild(div);
+    scrollConsoleToBottom(channel);
   }
 
-  function appendConsoleSystem(text, cls = 'out-sys') {
+  function appendConsoleSystem(text, cls = 'out-sys', channel = 'terminal') {
     if (!text) return;
     const div = document.createElement('div');
     div.className = cls;
     div.textContent = text;
-    consoleOutputEl.appendChild(div);
-    scrollConsoleToBottom();
+    outputTargetFor(channel).appendChild(div);
+    scrollConsoleToBottom(channel);
   }
 
-  function appendPlotImage(dataUrl) {
+  function appendPlotImage(dataUrl, channel = 'terminal') {
     const wrap = document.createElement('div');
     wrap.className = 'out-plot-wrap';
 
@@ -1518,12 +1638,13 @@ int main() {
     card.appendChild(img);
     card.appendChild(dl);
     wrap.appendChild(card);
-    consoleOutputEl.appendChild(wrap);
-    scrollConsoleToBottom();
+    outputTargetFor(channel).appendChild(wrap);
+    scrollConsoleToBottom(channel);
   }
 
-  function scrollConsoleToBottom() {
-    consoleBodyEl.scrollTop = consoleBodyEl.scrollHeight;
+  function scrollConsoleToBottom(channel = 'terminal') {
+    const el = bodyTargetFor(channel);
+    el.scrollTop = el.scrollHeight;
   }
 
   function removeInlineInput() {
@@ -1538,10 +1659,13 @@ int main() {
     activeInlineInputEl = null;
   }
 
-  function showInlineTerminalInput() {
+  function showInlineTerminalInput(channel = 'terminal') {
     removeInlineInput();
     state.waitingInput = true;
     setStatus('waiting', t().waitingInput);
+
+    const outTarget = outputTargetFor(channel);
+    const bodyTarget = bodyTargetFor(channel);
 
     // Visual inline terminal text + blinking block cursor (no highlight, identical font/color)
     const wrap = document.createElement('span');
@@ -1590,7 +1714,7 @@ int main() {
         cursorEl.textContent = '\u00a0';
         afterEl.textContent = '';
       }
-      scrollConsoleToBottom();
+      scrollConsoleToBottom(channel);
     };
 
     input.addEventListener('input', syncVisual);
@@ -1616,9 +1740,9 @@ int main() {
 
     activeInlineWrapEl = wrap;
     activeInlineInputEl = input;
-    consoleOutputEl.appendChild(wrap);
-    consoleBodyEl.appendChild(input);
-    scrollConsoleToBottom();
+    outTarget.appendChild(wrap);
+    bodyTarget.appendChild(input);
+    scrollConsoleToBottom(channel);
     requestAnimationFrame(() => {
       input.focus();
       syncVisual();
@@ -1643,7 +1767,7 @@ int main() {
     activeInlineInputEl = null;
     state.waitingInput = false;
     setStatus('running', t().running);
-    scrollConsoleToBottom();
+    scrollConsoleToBottom(state.replRunning ? 'repl' : 'terminal');
 
     if (pendingFallbackResolver) {
       const resolve = pendingFallbackResolver;
@@ -1686,13 +1810,13 @@ int main() {
   function getOrCreateWorker(langKey) {
     if (langKey === 'python') {
       if (!pyWorker) {
-        pyWorker = new Worker('./workers/py-worker.js?v=9');
+        pyWorker = new Worker('./workers/py-worker.js?v=12');
         bindWorkerEvents(pyWorker, 'python');
       }
       return pyWorker;
     }
     if (!cppWorker) {
-      cppWorker = new Worker('./workers/cpp-worker.js?v=9');
+      cppWorker = new Worker('./workers/cpp-worker.js?v=11');
       bindWorkerEvents(cppWorker, 'cpp');
     }
     return cppWorker;
@@ -1709,6 +1833,7 @@ int main() {
   function bindWorkerEvents(worker, workerKind) {
     worker.onmessage = (event) => {
       const msg = event.data || {};
+      const ch = msg.channel === 'repl' ? 'repl' : 'terminal';
       switch (msg.type) {
         case 'status': {
           const d = t();
@@ -1725,31 +1850,35 @@ int main() {
             label = msg.text;
           }
 
-          if (state.isRunning && activeWorkerLang === workerKind) {
+          if ((state.isRunning || state.replRunning) && activeWorkerLang === workerKind) {
             setStatus(msg.state || 'running', label);
-          } else if (!state.isRunning && runtimeKeyForLang(state.lang) === workerKind) {
+          } else if (!state.isRunning && !state.replRunning && runtimeKeyForLang(state.lang) === workerKind) {
             setStatus(msg.state || 'loading', label);
           }
           break;
         }
         case 'ready': {
           runtimeState[workerKind] = 'ready';
-          if (!state.isRunning && runtimeKeyForLang(state.lang) === workerKind) {
+          if (workerKind === 'python' && msg.pyVersion) {
+            state.pyVersion = msg.pyVersion;
+            replBannerEl.textContent = `Python ${state.pyVersion}`;
+          }
+          if (!state.isRunning && !state.replRunning && runtimeKeyForLang(state.lang) === workerKind) {
             setStatus('ready', t().ready);
           }
           break;
         }
         case 'sys':
-          if (state.isRunning) appendConsoleSystem(msg.text);
+          if (state.isRunning || state.replRunning) appendConsoleSystem(msg.text, 'out-sys', ch);
           break;
         case 'stdout':
-          appendConsole(msg.text, 'out-chunk');
+          appendConsole(msg.text, 'out-chunk', ch);
           break;
         case 'stderr':
-          appendErrorBlock(msg.text);
+          appendErrorBlock(msg.text, ch);
           break;
         case 'image':
-          appendPlotImage(msg.dataUrl);
+          appendPlotImage(msg.dataUrl, ch);
           break;
         case 'stdin_request':
           activeStdinReq = {
@@ -1759,7 +1888,7 @@ int main() {
           if (activeStdinReq.transport === 'sw') {
             startSwKeepalive();
           }
-          showInlineTerminalInput();
+          showInlineTerminalInput(ch);
           break;
         case 'stdin_unsupported':
           if (!state.isRunning || activeWorkerLang !== workerKind) break;
@@ -1785,7 +1914,36 @@ int main() {
           });
           break;
         }
+        case 'repl_done': {
+          activeWorkerLang = null;
+          if (msg.pyVersion) {
+            state.pyVersion = msg.pyVersion;
+            replBannerEl.textContent = `Python ${state.pyVersion}`;
+          }
+          if (msg.vfs) mergeVfsFromPython(msg.vfs);
+          handleReplEvalFinished(msg);
+          break;
+        }
+        case 'repl_reset_done': {
+          if (msg.pyVersion) {
+            state.pyVersion = msg.pyVersion;
+            replBannerEl.textContent = `Python ${state.pyVersion}`;
+          }
+          break;
+        }
+        case 'repl_error': {
+          activeWorkerLang = null;
+          appendErrorBlock(msg.message || 'Python console error', 'repl');
+          handleReplEvalFinished({ more: false, exitCode: 1, reset: false });
+          break;
+        }
         case 'error': {
+          if (state.replRunning && activeWorkerLang === workerKind) {
+            activeWorkerLang = null;
+            appendErrorBlock(msg.message || 'Runtime error', 'repl');
+            handleReplEvalFinished({ more: false, exitCode: 1, reset: false });
+            break;
+          }
           if (!state.isRunning || activeWorkerLang !== workerKind) break;
           activeWorkerLang = null;
           appendErrorBlock(msg.message || 'Runtime error');
@@ -1796,6 +1954,12 @@ int main() {
     };
 
     worker.onerror = (err) => {
+      if (state.replRunning && activeWorkerLang === workerKind) {
+        activeWorkerLang = null;
+        appendErrorBlock(`Runtime error (${workerKind}): ${err.message || 'unknown error'}`, 'repl');
+        handleReplEvalFinished({ more: false, exitCode: 1, reset: false });
+        return;
+      }
       if (!state.isRunning || activeWorkerLang !== workerKind) return;
       activeWorkerLang = null;
       appendErrorBlock(`Runtime error (${workerKind}): ${err.message || 'unknown error'}`);
@@ -1804,10 +1968,14 @@ int main() {
   }
 
   function stopExecution(showMessage = true) {
-    if (!state.isRunning) return;
+    if (!state.isRunning && !state.replRunning) return;
 
+    const wasRepl = state.replRunning;
     abortPipeline = true;
     fallbackAborted = true;
+    state.replQueue = [];
+    state.replMore = false;
+    replPsEl.textContent = '>>>';
     removeInlineInput();
     cancelAllPendingStdinTransports();
 
@@ -1822,12 +1990,12 @@ int main() {
     }
     pendingCompiles.clear();
 
-    const terminatedKind = activeWorkerLang;
-    if (activeWorkerLang === 'python' && pyWorker) {
+    const terminatedKind = activeWorkerLang || (wasRepl ? 'python' : null);
+    if (terminatedKind === 'python' && pyWorker) {
       pyWorker.terminate();
       pyWorker = null;
       runtimeState.python = 'idle';
-    } else if (activeWorkerLang === 'cpp' && cppWorker) {
+    } else if (terminatedKind === 'cpp' && cppWorker) {
       cppWorker.terminate();
       cppWorker = null;
       runtimeState.cpp = 'idle';
@@ -1836,8 +2004,12 @@ int main() {
     activeWorkerLang = null;
     resolveActiveRun({ exitCode: 130, aborted: true, elapsedMs: 0, peakMemoryBytes: null });
     setRunningUI(false);
+    setReplRunningUI(false);
     setStatus('idle', t().stopped);
-    if (showMessage) appendConsoleSystem(t().stoppedMsg);
+    if (showMessage) appendConsoleSystem(t().stoppedMsg, 'out-sys', wasRepl ? 'repl' : 'terminal');
+    if (wasRepl) {
+      requestAnimationFrame(() => replCmdInputEl.focus());
+    }
     if (terminatedKind) {
       setTimeout(() => preloadRuntime(terminatedKind), 150);
     }
@@ -2482,13 +2654,161 @@ int main() {
     }
   }
 
+  // ---------------- PYTHON INTERACTIVE CONSOLE (REPL) ----------------
+  function computeNextReplIndent(prevLine) {
+    const match = String(prevLine || '').match(/^([ \t]*)/);
+    let indent = match ? match[1] : '';
+    const trimmed = String(prevLine || '').trim();
+    if (trimmed.endsWith(':')) {
+      indent += '    ';
+    }
+    return indent;
+  }
+
+  function handleReplEvalFinished(msg) {
+    setReplRunningUI(false);
+
+    if (msg.reset) {
+      replOutputEl.innerHTML = '';
+      state.replMore = false;
+      state.replQueue = [];
+      replPsEl.textContent = '>>>';
+      replCmdInputEl.value = '';
+      setStatus('ready', t().ready);
+      scrollConsoleToBottom('repl');
+      requestAnimationFrame(() => replCmdInputEl.focus());
+      return;
+    }
+
+    state.replMore = Boolean(msg.more);
+    replPsEl.textContent = state.replMore ? '...' : '>>>';
+
+    if (msg.exitCode === 0) {
+      setStatus('done', t().exitOk);
+    } else {
+      setStatus('error', t().exitCode(msg.exitCode || 1));
+    }
+
+    if (typeof msg.elapsedMs === 'number' && !state.replMore) {
+      updateMetrics(msg.elapsedMs, null);
+    }
+
+    if (state.replQueue.length > 0) {
+      processReplQueue();
+      return;
+    }
+
+    if (state.replMore) {
+      replCmdInputEl.value = computeNextReplIndent(state.replLastLine);
+    } else {
+      replCmdInputEl.value = '';
+    }
+
+    scrollConsoleToBottom('repl');
+    requestAnimationFrame(() => {
+      replCmdInputEl.focus();
+      const len = replCmdInputEl.value.length;
+      replCmdInputEl.setSelectionRange(len, len);
+    });
+  }
+
+  function processReplQueue() {
+    if (state.replRunning || state.isRunning || state.replQueue.length === 0) return;
+    const line = state.replQueue.shift();
+    state.replLastLine = line;
+
+    const promptText = state.replMore ? '...' : '>>>';
+    const displayLine = state.replMore && line.trim() === '' ? '' : line;
+    appendReplEcho(promptText, displayLine);
+
+    const w = ws();
+    setReplRunningUI(true);
+    setStatus('running', t().running);
+    const worker = getOrCreateWorker('python');
+    activeWorkerLang = 'python';
+    worker.postMessage({
+      type: 'repl_eval',
+      line,
+      vfs: { files: w.files, dirs: w.dirs },
+      cwd: w.cwd,
+      sab: sharedBuffer,
+      preferNativeStdin: hasAndroidStdinBridge(),
+    });
+  }
+
+  let lastReplSubmitMs = 0;
+
+  function submitReplText(rawText) {
+    if (state.replRunning || state.isRunning) return;
+    const now = performance.now();
+    const normalized = String(rawText ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    // Guard against virtual keyboards / IMEs that emit both input('\n') and keydown('Enter') back-to-back
+    if (normalized === '' && now - lastReplSubmitMs < 120) return;
+    lastReplSubmitMs = now;
+    const lines = normalized.split('\n');
+
+    for (const ln of lines) {
+      if (ln.trim()) {
+        if (state.replHistory[state.replHistory.length - 1] !== ln) {
+          state.replHistory.push(ln);
+        }
+        state.replHistoryIdx = state.replHistory.length;
+      }
+      state.replQueue.push(ln);
+    }
+
+    processReplQueue();
+  }
+
+  function cancelReplBuffer() {
+    if (state.replRunning) {
+      stopExecution(true);
+      return;
+    }
+    const promptText = state.replMore ? '...' : '>>>';
+    appendReplEcho(promptText, replCmdInputEl.value);
+    appendConsoleSystem('KeyboardInterrupt', 'out-sys', 'repl');
+    replCmdInputEl.value = '';
+    state.replQueue = [];
+    state.replMore = false;
+    replPsEl.textContent = '>>>';
+    if (pyWorker) {
+      pyWorker.postMessage({ type: 'repl_cancel' });
+    }
+    scrollConsoleToBottom('repl');
+    requestAnimationFrame(() => replCmdInputEl.focus());
+  }
+
+  function restartRepl() {
+    if (state.replRunning) {
+      stopExecution(false);
+    }
+    state.replQueue = [];
+    state.replMore = false;
+    replPsEl.textContent = '>>>';
+    replCmdInputEl.value = '';
+    replOutputEl.innerHTML = '';
+    replBannerEl.textContent = `Python ${state.pyVersion}`;
+    if (pyWorker) {
+      pyWorker.postMessage({ type: 'repl_reset' });
+    } else {
+      preloadRuntime('python');
+    }
+    setStatus('ready', t().ready);
+    scrollConsoleToBottom('repl');
+    requestAnimationFrame(() => replCmdInputEl.focus());
+  }
+
   // ---------------- RUN BUTTON ----------------
   function toggleRunOrStop() {
-    if (state.isRunning) stopExecution(true);
+    if (state.isRunning || state.replRunning) stopExecution(true);
     else runCurrentLanguage();
   }
 
   function runCurrentLanguage() {
+    if (state.consoleTab === 'repl') {
+      switchConsoleTab('terminal', { focus: false });
+    }
     const redir = state.mode === 'stdin' ? ' < input.txt' : '';
     const active = ws().activeFile;
 
@@ -2947,6 +3267,10 @@ int main() {
   });
 
   clearConsoleBtn.addEventListener('click', clearConsole);
+  restartReplBtn.addEventListener('click', restartRepl);
+
+  tabTerminalBtn.addEventListener('click', () => switchConsoleTab('terminal'));
+  tabReplBtn.addEventListener('click', () => switchConsoleTab('repl'));
 
   resetCodeBtn.addEventListener('click', () => {
     if (ws().activeFile === LANG_META[state.lang].file) {
@@ -3054,6 +3378,76 @@ int main() {
     }
   });
 
+  replCmdInputEl.addEventListener('input', () => {
+    // Handle mobile soft keyboards (Android Gboard) & multi-line pastes emitting '\n'
+    if (replCmdInputEl.value.includes('\n')) {
+      const val = replCmdInputEl.value;
+      replCmdInputEl.value = '';
+      // If mobile soft Enter appended a single trailing newline, strip only that trailing Enter
+      const cleaned = val.endsWith('\n') && val.indexOf('\n') === val.length - 1 ? val.slice(0, -1) : val;
+      submitReplText(cleaned);
+    }
+  });
+
+  replCmdInputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      const line = replCmdInputEl.value.replace(/\r?\n/g, '');
+      replCmdInputEl.value = '';
+      submitReplText(line);
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      const start = replCmdInputEl.selectionStart;
+      const end = replCmdInputEl.selectionEnd;
+      const val = replCmdInputEl.value;
+      replCmdInputEl.value = val.slice(0, start) + '    ' + val.slice(end);
+      replCmdInputEl.setSelectionRange(start + 4, start + 4);
+    } else if (e.key === 'Backspace' && !e.ctrlKey && !e.metaKey) {
+      const start = replCmdInputEl.selectionStart;
+      const end = replCmdInputEl.selectionEnd;
+      if (start === end && start >= 4 && replCmdInputEl.value.slice(0, start).trim() === '') {
+        e.preventDefault();
+        const cut = start % 4 === 0 ? 4 : start % 4;
+        replCmdInputEl.value = replCmdInputEl.value.slice(0, start - cut) + replCmdInputEl.value.slice(end);
+        replCmdInputEl.setSelectionRange(start - cut, start - cut);
+      }
+    } else if (e.key === 'ArrowUp') {
+      if (state.replHistory.length === 0) return;
+      e.preventDefault();
+      state.replHistoryIdx = Math.max(0, state.replHistoryIdx - 1);
+      replCmdInputEl.value = state.replHistory[state.replHistoryIdx] || '';
+      const len = replCmdInputEl.value.length;
+      replCmdInputEl.setSelectionRange(len, len);
+    } else if (e.key === 'ArrowDown') {
+      if (state.replHistory.length === 0) return;
+      e.preventDefault();
+      state.replHistoryIdx = Math.min(state.replHistory.length, state.replHistoryIdx + 1);
+      replCmdInputEl.value = state.replHistory[state.replHistoryIdx] || '';
+      const len = replCmdInputEl.value.length;
+      replCmdInputEl.setSelectionRange(len, len);
+    } else if (e.key === 'c' && e.ctrlKey) {
+      const sel = window.getSelection();
+      if (!sel || sel.toString().length === 0) {
+        e.preventDefault();
+        cancelReplBuffer();
+      }
+    } else if (e.key === 'l' && e.ctrlKey) {
+      e.preventDefault();
+      clearConsole();
+    }
+  });
+
+  replBodyEl.addEventListener('click', (e) => {
+    if (e.target.closest('a, button')) return;
+    const sel = window.getSelection();
+    if (sel && sel.toString().length > 0) return;
+    if (state.waitingInput && activeInlineInputEl) {
+      activeInlineInputEl.focus();
+    } else if (!state.replRunning) {
+      replCmdInputEl.focus();
+    }
+  });
+
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       closeAllPopovers();
@@ -3071,7 +3465,9 @@ int main() {
       document.documentElement.style.setProperty('--app-height', `${Math.round(window.visualViewport.height)}px`);
       editor.refresh();
       if (state.waitingInput || document.activeElement === terminalCmdInputEl) {
-        scrollConsoleToBottom();
+        scrollConsoleToBottom('terminal');
+      } else if (document.activeElement === replCmdInputEl) {
+        scrollConsoleToBottom('repl');
       }
     }
   }
@@ -3089,6 +3485,7 @@ int main() {
   applyZoom(state.zoom);
   applyTermZoom(state.termZoom);
   syncLangIndicator(state.lang);
+  syncConsoleTabsVisibility();
   openFileInEditor(ws().activeFile);
   stdinInputEl.value = ws().files['input.txt'] || '';
   applyMode(state.mode);
