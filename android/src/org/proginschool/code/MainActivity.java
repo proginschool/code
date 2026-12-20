@@ -453,7 +453,7 @@ public class MainActivity extends Activity {
         layout.setPadding(pad, pad, pad, pad);
 
         TextView title = new TextView(this);
-        title.setText("proginschool");
+        title.setText("proginschool.code");
         title.setTextSize(22f);
         title.setTextColor(Color.parseColor("#1E293B"));
         title.setGravity(Gravity.CENTER);

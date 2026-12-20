@@ -1,6 +1,6 @@
 {
-  "name": "proginschool",
-  "short_name": "proginschool",
+  "name": "proginschool.code",
+  "short_name": "proginschool.code",
   "description": "Minimalist browser IDE for Python, C++, and C by ProgInSchool",
   "start_url": "./",
   "scope": "./",

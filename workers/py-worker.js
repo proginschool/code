@@ -100,8 +100,8 @@ async function ensurePyodide() {
       }
     });
 
-    instance.globals.set('_js_emit_image', (dataUrl) => {
-      if (dataUrl) post('image', { dataUrl: String(dataUrl) });
+    instance.globals.set('_js_emit_image', (dataUrl, title = '') => {
+      if (dataUrl) post('image', { dataUrl: String(dataUrl), title: title ? String(title) : '' });
     });
 
     instance.globals.set('_js_read_interactive_line', () => {
@@ -220,6 +220,15 @@ class _InteractiveStdin:
     def isatty(self):
         return True
 
+_IMAGE_MIME = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".bmp": "image/bmp",
+    ".gif": "image/gif",
+}
+
 def _setup_matplotlib_hook():
     if "matplotlib" not in sys.modules:
         try:
@@ -237,12 +246,55 @@ def _setup_matplotlib_hook():
                     fig.savefig(buf, format="png", dpi=180, bbox_inches="tight", facecolor="white")
                     buf.seek(0)
                     b64 = base64.b64encode(buf.read()).decode("ascii")
-                    _js_emit_image("data:image/png;base64," + b64)
+                    _js_emit_image("data:image/png;base64," + b64, "")
                 plt.close("all")
             _custom_show._proginschool_patched = True
             plt.show = _custom_show
     except Exception:
         pass
+
+def _setup_pillow_hook():
+    try:
+        from PIL import Image
+        if not getattr(Image.Image.show, "_proginschool_patched", False):
+            def _custom_pil_show(self, title=None):
+                buf = io.BytesIO()
+                img = self
+                if img.mode not in ("RGB", "RGBA", "L", "LA", "P"):
+                    img = img.convert("RGBA")
+                img.save(buf, format="PNG")
+                b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+                _js_emit_image("data:image/png;base64," + b64, str(title) if title else "")
+            _custom_pil_show._proginschool_patched = True
+            Image.Image.show = _custom_pil_show
+    except Exception:
+        pass
+
+def _setup_opencv_hook():
+    try:
+        import cv2
+        if not getattr(cv2.imshow, "_proginschool_patched", False):
+            def _custom_cv2_imshow(winname, mat):
+                ok, encoded = cv2.imencode(".png", mat)
+                if ok:
+                    b64 = base64.b64encode(encoded.tobytes()).decode("ascii")
+                    _js_emit_image("data:image/png;base64," + b64, str(winname) if winname else "")
+            _custom_cv2_imshow._proginschool_patched = True
+            cv2.imshow = _custom_cv2_imshow
+            cv2.waitKey = lambda delay=0: -1
+            cv2.destroyAllWindows = lambda: None
+            cv2.destroyWindow = lambda name=None: None
+    except Exception:
+        pass
+
+def _setup_graphics_hooks(gfx_flags):
+    flags = set(gfx_flags or [])
+    if "matplotlib" in flags or "skimage" in flags or "matplotlib" in sys.modules:
+        _setup_matplotlib_hook()
+    if "pillow" in flags or "PIL" in sys.modules or "PIL.Image" in sys.modules:
+        _setup_pillow_hook()
+    if "opencv" in flags or "cv2" in sys.modules:
+        _setup_opencv_hook()
 
 def _sync_vfs_in(vfs_json, cwd_rel):
     data = json.loads(vfs_json)
@@ -264,8 +316,16 @@ def _sync_vfs_in(vfs_json, cwd_rel):
             continue
         full = os.path.join(WORK_ROOT, clean_p)
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w", encoding="utf-8") as f:
-            f.write(content)
+        if isinstance(content, str) and content.startswith("data:image/") and ";base64," in content:
+            try:
+                raw_b64 = content.split(";base64,", 1)[1]
+                with open(full, "wb") as f:
+                    f.write(base64.b64decode(raw_b64))
+            except Exception:
+                pass
+        else:
+            with open(full, "w", encoding="utf-8") as f:
+                f.write(content)
 
     target_cwd = os.path.join(WORK_ROOT, cwd_rel.strip("/")) if cwd_rel else WORK_ROOT
     os.makedirs(target_cwd, exist_ok=True)
@@ -279,7 +339,8 @@ def _sync_vfs_in(vfs_json, cwd_rel):
 def _sync_vfs_out():
     files = {}
     dirs = []
-    max_file_bytes = 512 * 1024  # 512 KB cap per synced text file
+    max_text_bytes = 512 * 1024  # 512 KB cap per synced text file
+    max_img_bytes = 2 * 1024 * 1024  # 2 MB cap per synced image file
     for root, dirnames, filenames in os.walk(WORK_ROOT):
         dirnames[:] = [d for d in dirnames if d != "__pycache__"]
         rel_root = os.path.relpath(root, WORK_ROOT).replace("\\\\", "/")
@@ -290,15 +351,22 @@ def _sync_vfs_out():
                 continue
             full = os.path.join(root, fname)
             rel_path = fname if rel_root == "." else f"{rel_root}/{fname}"
+            ext = os.path.splitext(fname)[1].lower()
             try:
-                if os.path.getsize(full) <= max_file_bytes:
+                fsize = os.path.getsize(full)
+                if ext in _IMAGE_MIME:
+                    if fsize <= max_img_bytes:
+                        with open(full, "rb") as f:
+                            b64 = base64.b64encode(f.read()).decode("ascii")
+                        files[rel_path] = f"data:{_IMAGE_MIME[ext]};base64,{b64}"
+                elif fsize <= max_text_bytes:
                     with open(full, "r", encoding="utf-8") as f:
                         files[rel_path] = f.read()
             except Exception:
                 pass
     return json.dumps({"files": files, "dirs": dirs})
 
-def _run_user_code(source_code, filename, argv_list, mode, prepared_stdin, has_mpl, vfs_json, cwd_rel):
+def _run_user_code(source_code, filename, argv_list, mode, prepared_stdin, gfx_flags, vfs_json, cwd_rel):
     orig_stdout = sys.stdout
     orig_stderr = sys.stderr
     orig_stdin = sys.stdin
@@ -327,8 +395,7 @@ def _run_user_code(source_code, filename, argv_list, mode, prepared_stdin, has_m
 
     builtins.input = _custom_input
 
-    if has_mpl:
-        _setup_matplotlib_hook()
+    _setup_graphics_hooks(gfx_flags)
 
     exit_code = 0
     peak_bytes = 0
@@ -410,7 +477,7 @@ def _repl_cancel_buf():
 def _repl_candidate_source(line):
     return "\\n".join(_repl_buf + [line])
 
-def _repl_push(line, has_mpl, vfs_json, cwd_rel):
+def _repl_push(line, gfx_flags, vfs_json, cwd_rel):
     global _repl_buf, _repl_ns
     orig_stdout = sys.stdout
     orig_stderr = sys.stderr
@@ -474,8 +541,7 @@ def _repl_push(line, has_mpl, vfs_json, cwd_rel):
         sys.displayhook = _repl_displayhook
         builtins.help = _repl_help
 
-        if has_mpl:
-            _setup_matplotlib_hook()
+        _setup_graphics_hooks(gfx_flags)
 
         exit_code = 0
         was_reset = False
@@ -609,23 +675,47 @@ except Exception:
   requestsPatched = true;
 }
 
+const IMPORT_TO_PYODIDE_PKG = {
+  numpy: 'numpy',
+  pandas: 'pandas',
+  matplotlib: 'matplotlib',
+  scipy: 'scipy',
+  sympy: 'sympy',
+  PIL: 'pillow',
+  pillow: 'pillow',
+  cv2: 'opencv-python',
+  skimage: 'scikit-image',
+  'scikit-image': 'scikit-image',
+  imageio: 'imageio',
+  sklearn: 'scikit-learn',
+  'scikit-learn': 'scikit-learn',
+  networkx: 'networkx',
+  mpmath: 'mpmath',
+  pytest: 'pytest',
+  pytz: 'pytz',
+};
+
 async function preloadImportsIfNeeded(py, code) {
   const usesRequests = /\b(?:import|from)\s+requests\b/.test(code);
-  const pkgHints = [];
-  if (/\b(?:import|from)\s+numpy\b/.test(code)) pkgHints.push('numpy');
-  if (/\b(?:import|from)\s+pandas\b/.test(code)) pkgHints.push('pandas');
-  if (/\b(?:import|from)\s+matplotlib\b/.test(code)) pkgHints.push('matplotlib');
+  const pkgSet = new Set();
+
+  if (/\b(?:import|from)\s+numpy\b/.test(code)) pkgSet.add('numpy');
+  if (/\b(?:import|from)\s+pandas\b/.test(code)) pkgSet.add('pandas');
+  if (/\b(?:import|from)\s+matplotlib\b/.test(code)) pkgSet.add('matplotlib');
+  if (/\b(?:import|from)\s+PIL\b/.test(code)) pkgSet.add('pillow');
+  if (/\b(?:import|from)\s+cv2\b/.test(code)) pkgSet.add('opencv-python');
+  if (/\b(?:import|from)\s+skimage\b/.test(code)) {
+    pkgSet.add('scikit-image');
+    pkgSet.add('matplotlib');
+  }
+  if (/\b(?:import|from)\s+imageio\b/.test(code)) pkgSet.add('imageio');
+  if (/\b(?:import|from)\s+scipy\b/.test(code)) pkgSet.add('scipy');
 
   try {
     const detected = py.pyodide_py.code.find_imports(code).toJs();
-    const knownExtra = new Set([
-      'numpy', 'pandas', 'matplotlib', 'scipy', 'sympy', 'PIL', 'pillow',
-      'scikit-learn', 'sklearn', 'networkx', 'mpmath', 'pytest', 'pytz',
-    ]);
     for (const imp of detected) {
-      if (knownExtra.has(imp) && !pkgHints.includes(imp)) {
-        pkgHints.push(imp);
-      }
+      const mapped = IMPORT_TO_PYODIDE_PKG[imp];
+      if (mapped) pkgSet.add(mapped);
     }
   } catch {
     // Syntax errors handled by compile()
@@ -635,18 +725,26 @@ async function preloadImportsIfNeeded(py, code) {
     await ensureRequestsPatched(py);
   }
 
-  if (pkgHints.length > 0) {
-    const missing = pkgHints.filter((p) => {
-      const modName = p === 'sklearn' ? 'scikit-learn' : p === 'PIL' ? 'pillow' : p;
-      return !py.loadedPackages || !py.loadedPackages[modName];
-    });
+  const pkgs = Array.from(pkgSet);
+  if (pkgs.length > 0) {
+    const missing = pkgs.filter((pkgName) => !py.loadedPackages || !py.loadedPackages[pkgName]);
     if (missing.length > 0) {
       post('status', { state: 'loading', textKey: 'loadingPackages', packages: missing.join(', ') });
+      await py.loadPackage(missing);
     }
-    await py.loadPackagesFromImports(code);
+    try {
+      await py.loadPackagesFromImports(code);
+    } catch {
+      // ignore local project modules not in Pyodide registry
+    }
   }
 
-  return /\b(?:import|from)\s+matplotlib\b/.test(code);
+  const gfxFlags = [];
+  if (pkgSet.has('matplotlib')) gfxFlags.push('matplotlib');
+  if (pkgSet.has('pillow')) gfxFlags.push('pillow');
+  if (pkgSet.has('opencv-python')) gfxFlags.push('opencv');
+  if (pkgSet.has('scikit-image')) gfxFlags.push('skimage');
+  return gfxFlags;
 }
 
 self.onmessage = async (event) => {
@@ -692,13 +790,14 @@ self.onmessage = async (event) => {
       const vfsJson = JSON.stringify(msg.vfs || { files: {}, dirs: [] });
       const cwdRel = msg.cwd || '';
 
-      const hasMpl = await preloadImportsIfNeeded(py, code);
+      const gfxFlags = await preloadImportsIfNeeded(py, code);
 
       post('status', { state: 'running', textKey: 'running' });
       const startTime = performance.now();
 
       const runner = py.globals.get('_run_user_code');
       const pyArgv = py.toPy(argv);
+      const pyGfx = py.toPy(gfxFlags);
       let rawResult = '';
       try {
         rawResult = runner(
@@ -707,11 +806,12 @@ self.onmessage = async (event) => {
           pyArgv,
           mode,
           msg.stdin || '',
-          hasMpl,
+          pyGfx,
           vfsJson,
           cwdRel
         );
       } finally {
+        pyGfx.destroy();
         pyArgv.destroy();
         runner.destroy();
       }
@@ -755,16 +855,18 @@ self.onmessage = async (event) => {
         peekFn.destroy();
       }
 
-      const hasMpl = await preloadImportsIfNeeded(py, candidateSource);
+      const gfxFlags = await preloadImportsIfNeeded(py, candidateSource);
 
       post('status', { state: 'running', textKey: 'running' });
       const startTime = performance.now();
 
       const pushFn = py.globals.get('_repl_push');
+      const pyGfx = py.toPy(gfxFlags);
       let rawResult = '';
       try {
-        rawResult = pushFn(line, hasMpl, vfsJson, cwdRel);
+        rawResult = pushFn(line, pyGfx, vfsJson, cwdRel);
       } finally {
+        pyGfx.destroy();
         pushFn.destroy();
       }
 

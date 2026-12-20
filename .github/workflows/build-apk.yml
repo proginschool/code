@@ -41,9 +41,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-latest
-          name: proginschool (Android APK)
+          name: proginschool.code (Android APK)
           body: |
-            Повноекранна Android-оболонка (WebView) для **proginschool** (`https://proginschool.github.io/code/`).
+            Повноекранна Android-оболонка (WebView) для **proginschool.code** (`https://proginschool.github.io/code/`).
 
             - Автоматично підвантажує всі оновлення веб-сайту онлайн.
             - Повноекранний режим (Immersive Fullscreen) для планшетів та смартфонів.

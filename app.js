@@ -243,9 +243,11 @@ int main() {
       compiledOk: (bin, ms) => `[ok] Compiled -> ./${bin} (${ms} ms)`,
       needHttpCpp: 'Інтерактивний ввід C/C++ недоступний у цьому режимі. Оновіть сторінку або перемкніться на «Вхідні дані».',
       downloadPng: 'Завантажити PNG',
-      plotPaneTitle: 'Pyplot',
-      downloadPlotTitle: 'Завантажити графік (PNG)',
-      closePlotTitle: 'Закрити Pyplot',
+      plotPaneTitle: 'Графіка',
+      openImageLabel: 'Відкрити',
+      openImageTitle: 'Відкрити зображення у проєкті',
+      downloadPlotTitle: 'Завантажити зображення',
+      closePlotTitle: 'Закрити графіку',
       fileTypeText: 'Текст',
     },
     en: {
@@ -391,9 +393,11 @@ int main() {
       compiledOk: (bin, ms) => `[ok] Compiled -> ./${bin} (${ms} ms)`,
       needHttpCpp: 'Interactive C/C++ input is unavailable in this environment. Reload the page or switch to "Input data" mode.',
       downloadPng: 'Download PNG',
-      plotPaneTitle: 'Pyplot',
-      downloadPlotTitle: 'Download plot (PNG)',
-      closePlotTitle: 'Close Pyplot',
+      plotPaneTitle: 'Graphics',
+      openImageLabel: 'Open',
+      openImageTitle: 'Open image into project',
+      downloadPlotTitle: 'Download image',
+      closePlotTitle: 'Close graphics',
       fileTypeText: 'Text',
     },
   };
@@ -415,10 +419,14 @@ int main() {
 
   const plotPaneEl = document.getElementById('plotPane');
   const plotPaneTitleEl = document.getElementById('plotPaneTitle');
+  const plotTitleHintEl = document.getElementById('plotTitleHint');
   const plotNavEl = document.getElementById('plotNav');
   const plotPrevBtn = document.getElementById('plotPrevBtn');
   const plotCounterEl = document.getElementById('plotCounter');
   const plotNextBtn = document.getElementById('plotNextBtn');
+  const openImageBtn = document.getElementById('openImageBtn');
+  const openImageLabelEl = document.getElementById('openImageLabel');
+  const plotImageUploadInputEl = document.getElementById('plotImageUploadInput');
   const downloadPlotBtn = document.getElementById('downloadPlotBtn');
   const closePlotBtn = document.getElementById('closePlotBtn');
   const plotImageEl = document.getElementById('plotImage');
@@ -1008,6 +1016,9 @@ int main() {
     clearConsoleBtn.textContent = d.clear;
     closeStdinBtn.title = d.close;
     plotPaneTitleEl.textContent = d.plotPaneTitle;
+    openImageLabelEl.textContent = d.openImageLabel;
+    openImageBtn.title = d.openImageTitle;
+    openImageBtn.setAttribute('aria-label', d.openImageTitle);
     downloadPlotBtn.title = d.downloadPlotTitle;
     downloadPlotBtn.setAttribute('aria-label', d.downloadPlotTitle);
     closePlotBtn.title = d.closePlotTitle;
@@ -1343,11 +1354,71 @@ int main() {
     requestAnimationFrame(() => editor.refresh());
   }
 
+  function isImageFilename(path) {
+    return /\.(png|jpe?g|webp|bmp|gif)$/i.test(String(path || ''));
+  }
+
+  function isImageDataUrl(val) {
+    return typeof val === 'string' && val.startsWith('data:image/') && val.includes(';base64,');
+  }
+
+  function dataUrlToBytes(dataUrl) {
+    const commaIdx = String(dataUrl || '').indexOf(',');
+    if (commaIdx < 0) return new Uint8Array(0);
+    const b64 = dataUrl.slice(commaIdx + 1);
+    const binStr = atob(b64);
+    const bytes = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) {
+      bytes[i] = binStr.charCodeAt(i);
+    }
+    return bytes;
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(reader.error || new Error('Failed to read file'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function downloadDataUrlAsFile(dataUrl, baseName = 'graphics') {
+    if (!dataUrl || !dataUrl.includes(',')) return;
+    try {
+      const mimeMatch = dataUrl.match(/^data:([^;]+);base64,/);
+      const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+      const extMap = {
+        'image/png': 'png',
+        'image/jpeg': 'jpg',
+        'image/webp': 'webp',
+        'image/bmp': 'bmp',
+        'image/gif': 'gif',
+      };
+      const ext = extMap[mime] || 'png';
+      const bytes = dataUrlToBytes(dataUrl);
+      const blob = new Blob([bytes], { type: mime });
+      const safeBase = String(baseName || 'graphics').replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9._-]+/g, '_') || 'graphics';
+      triggerBlobDownload(blob, `${safeBase}.${ext}`, mime);
+    } catch {
+      // ignore
+    }
+  }
+
   function renderPlotPane() {
     if (!state.plotOpen || state.plots.length === 0) return;
     const idx = Math.max(0, Math.min(state.plots.length - 1, state.plotIndex));
     state.plotIndex = idx;
-    plotImageEl.src = state.plots[idx];
+    const item = state.plots[idx];
+    plotImageEl.src = item.dataUrl;
+
+    if (item.title) {
+      plotTitleHintEl.textContent = `(${item.title})`;
+      plotTitleHintEl.hidden = false;
+    } else {
+      plotTitleHintEl.textContent = '';
+      plotTitleHintEl.hidden = true;
+    }
 
     const multi = state.plots.length > 1;
     plotNavEl.hidden = !multi;
@@ -1358,13 +1429,13 @@ int main() {
     }
   }
 
-  function openPlotWithImage(dataUrl) {
+  function openPlotWithImage(dataUrl, title = '', { replaceAll = false } = {}) {
     if (!dataUrl) return;
-    if (state.clearPlotsOnNextImage) {
+    if (replaceAll || state.clearPlotsOnNextImage) {
       state.plots = [];
       state.clearPlotsOnNextImage = false;
     }
-    state.plots.push(dataUrl);
+    state.plots.push({ dataUrl, title: title ? String(title) : '' });
     state.plotIndex = state.plots.length - 1;
     state.plotOpen = true;
     renderPlotPane();
@@ -1376,34 +1447,31 @@ int main() {
     state.plots = [];
     state.plotIndex = 0;
     state.clearPlotsOnNextImage = false;
+    plotTitleHintEl.textContent = '';
+    plotTitleHintEl.hidden = true;
     plotImageEl.removeAttribute('src');
     syncSidePaneVisibility();
   }
 
   function downloadActivePlot() {
-    const dataUrl = state.plots[state.plotIndex];
-    if (!dataUrl) return;
-    const commaIdx = dataUrl.indexOf(',');
-    if (commaIdx < 0) return;
-    try {
-      const b64 = dataUrl.slice(commaIdx + 1);
-      const binStr = atob(b64);
-      const bytes = new Uint8Array(binStr.length);
-      for (let i = 0; i < binStr.length; i++) {
-        bytes[i] = binStr.charCodeAt(i);
-      }
-      const blob = new Blob([bytes], { type: 'image/png' });
-      const suffix = state.plots.length > 1 ? `_${state.plotIndex + 1}` : '';
-      triggerBlobDownload(blob, `pyplot${suffix}_${Date.now()}.png`, 'image/png');
-    } catch {
-      // ignore
-    }
+    const item = state.plots[state.plotIndex];
+    if (!item || !item.dataUrl) return;
+    const suffix = state.plots.length > 1 ? `_${state.plotIndex + 1}` : '';
+    const base = item.title ? item.title : `graphics${suffix}_${Date.now()}`;
+    downloadDataUrlAsFile(item.dataUrl, base);
   }
 
   function openFileInEditor(relPath) {
     const w = ws();
     const clean = normalizePath(relPath, '');
     if (w.files[clean] === undefined) return;
+
+    // Open image files directly inside the Graphics viewer pane instead of CodeMirror
+    if (isImageFilename(clean) || isImageDataUrl(w.files[clean])) {
+      openPlotWithImage(w.files[clean], clean, { replaceAll: true });
+      return;
+    }
+
     w.activeFile = clean;
     persistWorkspace();
 
@@ -1716,22 +1784,32 @@ int main() {
     scrollConsoleToBottom(channel);
   }
 
-  function appendPlotImage(dataUrl, channel = 'terminal') {
+  function appendPlotImage(dataUrl, channel = 'repl', title = '') {
     const wrap = document.createElement('div');
     wrap.className = 'out-plot-wrap';
 
     const card = document.createElement('div');
     card.className = 'out-plot-card';
 
+    if (title) {
+      const cap = document.createElement('div');
+      cap.className = 'out-plot-caption';
+      cap.textContent = title;
+      card.appendChild(cap);
+    }
+
     const img = document.createElement('img');
     img.src = dataUrl;
-    img.alt = 'Matplotlib figure';
+    img.alt = title || 'Graphics output';
 
-    const dl = document.createElement('a');
+    const dl = document.createElement('button');
+    dl.type = 'button';
     dl.className = 'out-plot-dl';
-    dl.href = dataUrl;
-    dl.download = `plot_${Date.now()}.png`;
     dl.textContent = t().downloadPng;
+    dl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      downloadDataUrlAsFile(dataUrl, title || `console_plot_${Date.now()}`);
+    });
 
     card.appendChild(img);
     card.appendChild(dl);
@@ -1908,13 +1986,13 @@ int main() {
   function getOrCreateWorker(langKey) {
     if (langKey === 'python') {
       if (!pyWorker) {
-        pyWorker = new Worker('./workers/py-worker.js?v=13');
+        pyWorker = new Worker('./workers/py-worker.js?v=14');
         bindWorkerEvents(pyWorker, 'python');
       }
       return pyWorker;
     }
     if (!cppWorker) {
-      cppWorker = new Worker('./workers/cpp-worker.js?v=13');
+      cppWorker = new Worker('./workers/cpp-worker.js?v=14');
       bindWorkerEvents(cppWorker, 'cpp');
     }
     return cppWorker;
@@ -1976,7 +2054,11 @@ int main() {
           appendErrorBlock(msg.text, ch);
           break;
         case 'image':
-          openPlotWithImage(msg.dataUrl);
+          if (ch === 'repl') {
+            appendPlotImage(msg.dataUrl, 'repl', msg.title || '');
+          } else {
+            openPlotWithImage(msg.dataUrl, msg.title || '');
+          }
           break;
         case 'stdin_request':
           activeStdinReq = {
@@ -2342,7 +2424,10 @@ int main() {
         const subDir = rest.split('/')[0];
         if (!entries.has(subDir)) entries.set(subDir, { name: subDir, isDir: true, exec: false, size: 4096 });
       } else {
-        entries.set(rest, { name: rest, isDir: false, exec: false, size: content.length });
+        const byteSize = isImageDataUrl(content)
+          ? Math.round((content.length - content.indexOf(',') - 1) * 0.75)
+          : content.length;
+        entries.set(rest, { name: rest, isDir: false, exec: false, size: byteSize });
       }
     }
 
@@ -2506,7 +2591,11 @@ int main() {
           appendErrorBlock(`cat: ${f}: No such file or directory`);
           return { exitCode: 1 };
         }
-        appendConsole(content + (content.endsWith('\n') ? '' : '\n'), 'out-chunk');
+        if (isImageDataUrl(content)) {
+          appendConsole(`[binary image: ${f}]\n`, 'out-sys');
+        } else {
+          appendConsole(content + (content.endsWith('\n') ? '' : '\n'), 'out-chunk');
+        }
       }
       return { exitCode: 0 };
     }
@@ -2981,7 +3070,9 @@ int main() {
 
     for (const entry of fileEntries) {
       const nameBytes = textEncoder.encode(entry.path);
-      const dataBytes = textEncoder.encode(entry.content);
+      const dataBytes = isImageDataUrl(entry.content)
+        ? dataUrlToBytes(entry.content)
+        : textEncoder.encode(entry.content);
       const checksum = crc32(dataBytes);
 
       const localHeader = new ArrayBuffer(30 + nameBytes.length);
@@ -3294,19 +3385,34 @@ int main() {
     fileUploadInputEl.click();
   });
 
-  fileUploadInputEl.addEventListener('change', async () => {
-    const files = Array.from(fileUploadInputEl.files || []);
+  async function handleUploadedFiles(fileList) {
+    const files = Array.from(fileList || []);
     if (files.length === 0) return;
     let lastOpened = null;
     for (const f of files) {
-      if (f.size > 512 * 1024) continue;
-      const text = await f.text();
+      const isImg = isImageFilename(f.name) || (f.type && f.type.startsWith('image/'));
+      const maxSize = isImg ? 2 * 1024 * 1024 : 512 * 1024;
+      if (f.size > maxSize) continue;
+      const content = isImg ? await readFileAsDataUrl(f) : await f.text();
       const targetPath = ws().cwd ? `${ws().cwd}/${f.name}` : f.name;
       const clean = normalizePath(targetPath, '');
-      vfsWriteFile(clean, text);
+      vfsWriteFile(clean, content);
       lastOpened = clean;
     }
     if (lastOpened) openFileInEditor(lastOpened);
+  }
+
+  fileUploadInputEl.addEventListener('change', async () => {
+    await handleUploadedFiles(fileUploadInputEl.files);
+  });
+
+  openImageBtn.addEventListener('click', () => {
+    plotImageUploadInputEl.value = '';
+    plotImageUploadInputEl.click();
+  });
+
+  plotImageUploadInputEl.addEventListener('change', async () => {
+    await handleUploadedFiles(plotImageUploadInputEl.files);
   });
 
   appHelpBtn.addEventListener('click', () => openHelpModal('app'));
