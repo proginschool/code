@@ -29,7 +29,7 @@
     href="https://cdn.jsdelivr.net/npm/codemirror@5.65.18/lib/codemirror.min.css"
     crossorigin="anonymous"
   />
-  <link rel="stylesheet" href="./styles.css?v=18" />
+  <link rel="stylesheet" href="./styles.css?v=20" />
 </head>
 <body>
   <div class="app-shell">
@@ -225,10 +225,12 @@
       </div>
     </header>
 
-    <!-- Main Workspace -->
+    <!-- Main Workspace (Symmetric 2x2: Code+Graphics | Input+Terminal) -->
     <main class="workspace" id="workspace" data-layout="stack-bottom">
-      <!-- Editor Panel -->
-      <section class="pane pane-editor" id="editorPane" data-pane="editor">
+      <!-- Code + Graphics Area -->
+      <section class="code-area" id="codeArea">
+        <!-- Editor Panel -->
+        <section class="pane pane-editor" id="editorPane" data-pane="editor">
         <div class="pane-header">
           <div class="pane-title-wrap">
             <!-- Per-Project File Switcher -->
@@ -342,6 +344,53 @@
         </div>
       </section>
 
+      <!-- Graphics Splitter (between Editor and Graphics) -->
+      <div class="splitter splitter-sub" id="plotSplitter" role="separator" hidden></div>
+
+      <!-- Dedicated Graphics Pane (Pyplot & Image Libraries; paired with Editor) -->
+      <div class="pane pane-plot" id="plotPane" data-pane="plot" hidden>
+        <div class="pane-header">
+          <div class="pane-title-wrap">
+            <span class="pane-title" id="plotPaneTitle">Графіка</span>
+            <span class="pane-file-hint" id="plotTitleHint" hidden></span>
+            <div class="plot-nav" id="plotNav" hidden>
+              <button type="button" class="mini-icon-btn" id="plotPrevBtn" aria-label="Previous image">‹</button>
+              <span class="pane-meta" id="plotCounter">1 / 1</span>
+              <button type="button" class="mini-icon-btn" id="plotNextBtn" aria-label="Next image">›</button>
+            </div>
+          </div>
+          <div class="pane-actions">
+            <button type="button" class="mini-btn plot-dl-btn" id="downloadPlotBtn" aria-label="Download PNG">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span id="downloadPlotLabel">PNG</span>
+            </button>
+            <span class="pane-win-sep" aria-hidden="true"></span>
+            <button type="button" class="mini-icon-btn pane-ctrl-btn" data-pane-collapse="plot" aria-label="Collapse graphics">
+              <svg class="icon-collapse" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+              <svg class="icon-expand" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            </button>
+            <button type="button" class="mini-icon-btn pane-ctrl-btn" data-pane-max="plot" aria-label="Maximize graphics">
+              <svg class="icon-max" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+              <svg class="icon-restore" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"></polyline><polyline points="20 10 14 10 14 4"></polyline><line x1="14" y1="10" x2="21" y2="3"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+            </button>
+            <button type="button" class="mini-icon-btn" id="closePlotBtn" aria-label="Close">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="plot-viewport" id="plotViewport">
+          <img id="plotImage" class="plot-image" alt="Graphics output" />
+        </div>
+      </div>
+      </section>
+
       <!-- Main Splitter -->
       <div class="splitter" id="mainSplitter" role="separator" tabindex="0"></div>
 
@@ -357,7 +406,13 @@
               <button type="button" class="help-btn" id="stdinHelpBtn" aria-haspopup="dialog" aria-label="Input data help">?</button>
             </div>
             <div class="pane-actions">
-              <button type="button" class="mini-btn" id="clearStdinBtn">Очистити</button>
+              <button type="button" class="mini-icon-btn" id="clearStdinBtn" aria-label="Clear input">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+                  <path d="M3 3v5h5"></path>
+                </svg>
+              </button>
+              <span class="pane-win-sep" aria-hidden="true"></span>
               <button type="button" class="mini-icon-btn pane-ctrl-btn" data-pane-collapse="stdin" aria-label="Collapse input data">
                 <svg class="icon-collapse" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                 <svg class="icon-expand" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
@@ -391,51 +446,6 @@
         <!-- Input Data Splitter -->
         <div class="splitter splitter-sub" id="stdinSplitter" role="separator" hidden></div>
 
-        <!-- Dedicated Graphics Pane (Pyplot & Image Libraries; opens on file output or project image click) -->
-        <div class="pane pane-plot" id="plotPane" data-pane="plot" hidden>
-          <div class="pane-header">
-            <div class="pane-title-wrap">
-              <span class="pane-title" id="plotPaneTitle">Графіка</span>
-              <span class="pane-file-hint" id="plotTitleHint" hidden></span>
-              <div class="plot-nav" id="plotNav" hidden>
-                <button type="button" class="mini-icon-btn" id="plotPrevBtn" aria-label="Previous image">‹</button>
-                <span class="pane-meta" id="plotCounter">1 / 1</span>
-                <button type="button" class="mini-icon-btn" id="plotNextBtn" aria-label="Next image">›</button>
-              </div>
-            </div>
-            <div class="pane-actions">
-              <button type="button" class="mini-btn plot-dl-btn" id="downloadPlotBtn" aria-label="Download PNG">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                  <polyline points="7 10 12 15 17 10"></polyline>
-                  <line x1="12" y1="15" x2="12" y2="3"></line>
-                </svg>
-                <span id="downloadPlotLabel">PNG</span>
-              </button>
-              <button type="button" class="mini-icon-btn pane-ctrl-btn" data-pane-collapse="plot" aria-label="Collapse graphics">
-                <svg class="icon-collapse" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-                <svg class="icon-expand" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-              </button>
-              <button type="button" class="mini-icon-btn pane-ctrl-btn" data-pane-max="plot" aria-label="Maximize graphics">
-                <svg class="icon-max" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
-                <svg class="icon-restore" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"></polyline><polyline points="20 10 14 10 14 4"></polyline><line x1="14" y1="10" x2="21" y2="3"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
-              </button>
-              <button type="button" class="mini-icon-btn" id="closePlotBtn" aria-label="Close">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="18" y1="6" x2="6" y2="18"></line>
-                  <line x1="6" y1="6" x2="18" y2="18"></line>
-                </svg>
-              </button>
-            </div>
-          </div>
-          <div class="plot-viewport" id="plotViewport">
-            <img id="plotImage" class="plot-image" alt="Graphics output" />
-          </div>
-        </div>
-
-        <!-- Graphics Splitter -->
-        <div class="splitter splitter-sub" id="plotSplitter" role="separator" hidden></div>
-
         <!-- Hardcore Terminal & Python Console Panel -->
         <div class="pane pane-console" id="consolePane" data-pane="console">
           <div class="pane-header">
@@ -463,9 +473,22 @@
               </div>
 
               <!-- Restart Python REPL Session (Console tab) -->
-              <button type="button" class="mini-btn" id="restartReplBtn" hidden>Скинути</button>
+              <button type="button" class="mini-icon-btn" id="restartReplBtn" aria-label="Restart Python session" hidden>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 2v6h-6"></path>
+                  <path d="M3 12a9 9 0 0 1 15-6.7L21 8"></path>
+                  <path d="M3 22v-6h6"></path>
+                  <path d="M21 12a9 9 0 0 1-15 6.7L3 16"></path>
+                </svg>
+              </button>
 
-              <button type="button" class="mini-btn" id="clearConsoleBtn">Очистити</button>
+              <!-- Clear Terminal / Console Output -->
+              <button type="button" class="mini-icon-btn" id="clearConsoleBtn" aria-label="Clear terminal">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+                  <path d="M3 3v5h5"></path>
+                </svg>
+              </button>
               <span class="pane-win-sep" aria-hidden="true"></span>
               <button type="button" class="mini-icon-btn pane-ctrl-btn" data-pane-collapse="console" aria-label="Collapse terminal">
                 <svg class="icon-collapse" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
@@ -629,6 +652,6 @@
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.18/addon/selection/active-line.min.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.18/addon/comment/comment.min.js" crossorigin="anonymous"></script>
 
-  <script src="./app.js?v=16"></script>
+  <script src="./app.js?v=19"></script>
 </body>
 </html>

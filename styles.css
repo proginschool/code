@@ -689,7 +689,8 @@ html.is-presentation-mode .pane-editor .pane-header {
 html.is-presentation-mode .workspace[data-layout="side-right"] .pane-console .pane-header,
 html.is-presentation-mode .workspace[data-layout="stack-top"] .pane-console .pane-header,
 html.is-presentation-mode .workspace[data-layout="side-right"] .pane-stdin .pane-header,
-html.is-presentation-mode .workspace[data-layout="side-right"] .pane-plot .pane-header,
+html.is-presentation-mode .workspace[data-layout="stack-bottom"] .pane-plot .pane-header,
+html.is-presentation-mode .workspace[data-layout="side-left"] .pane-plot .pane-header,
 html.is-presentation-mode .workspace[data-maximized] .pane .pane-header {
   padding-right: 102px;
 }
@@ -709,16 +710,27 @@ html.is-presentation-mode .workspace[data-maximized] .pane .pane-header {
 .workspace[data-layout="side-left"] { flex-direction: row-reverse; }
 .workspace[data-layout="stack-top"] { flex-direction: column-reverse; }
 
-.workspace[data-layout="side-right"] .pane-editor,
-.workspace[data-layout="side-left"] .pane-editor {
+/* Symmetric 2x2 Areas: Code+Graphics (.code-area) and Input+Terminal (.io-area) */
+.code-area,
+.io-area {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.workspace[data-layout="side-right"] > .code-area,
+.workspace[data-layout="side-left"] > .code-area {
   flex: 0 0 var(--split-main);
+  flex-direction: column;
   min-width: 240px;
   max-width: calc(100% - 260px);
 }
 
-.workspace[data-layout="stack-bottom"] .pane-editor,
-.workspace[data-layout="stack-top"] .pane-editor {
+.workspace[data-layout="stack-bottom"] > .code-area,
+.workspace[data-layout="stack-top"] > .code-area {
   flex: 0 0 var(--split-main);
+  flex-direction: row;
   min-height: 150px;
   max-height: calc(100% - 170px);
 }
@@ -727,93 +739,55 @@ html.is-presentation-mode .workspace[data-maximized] .pane .pane-header {
   flex: 1 1 0;
   min-width: 240px;
   min-height: 150px;
-  display: flex;
-  overflow: hidden;
 }
 
-.workspace[data-layout="side-right"] .io-area,
-.workspace[data-layout="side-left"] .io-area { flex-direction: column; }
+.workspace[data-layout="side-right"] > .io-area,
+.workspace[data-layout="side-left"] > .io-area { flex-direction: column; }
 
-.workspace[data-layout="stack-bottom"] .io-area,
-.workspace[data-layout="stack-top"] .io-area { flex-direction: row; }
+.workspace[data-layout="stack-bottom"] > .io-area,
+.workspace[data-layout="stack-top"] > .io-area { flex-direction: row; }
 
-.workspace[data-layout="side-right"] .pane-stdin,
-.workspace[data-layout="side-left"] .pane-stdin {
-  flex: 0 0 var(--split-stdin);
-  min-height: 96px;
-  max-height: 58%;
-}
-
-.workspace[data-layout="stack-bottom"] .pane-stdin,
-.workspace[data-layout="stack-top"] .pane-stdin {
-  flex: 0 0 var(--split-stdin);
-  min-width: 170px;
-  max-width: 55%;
+/* Inner Panes inside .code-area (Editor + Graphics) */
+.pane-editor {
+  flex: 1 1 0;
+  min-width: 220px;
+  min-height: 120px;
 }
 
 .workspace[data-layout="side-right"] .pane-plot,
 .workspace[data-layout="side-left"] .pane-plot {
   flex: 0 0 var(--split-plot);
-  min-height: 130px;
-  max-height: 74%;
+  min-height: 140px;
+  max-height: 75%;
 }
 
 .workspace[data-layout="stack-bottom"] .pane-plot,
 .workspace[data-layout="stack-top"] .pane-plot {
   flex: 0 0 var(--split-plot);
-  min-width: 180px;
-  max-width: min(74%, calc(100% - 300px));
+  min-width: 220px;
+  max-width: 75%;
 }
 
-/* Balanced axis-scoped sizing when BOTH Input Data and Graphics are open alongside Terminal */
-.workspace[data-layout="stack-bottom"] .io-area.has-both-side-panes .pane-stdin,
-.workspace[data-layout="stack-top"] .io-area.has-both-side-panes .pane-stdin {
-  max-width: 22%;
+/* Inner Panes inside .io-area (Input Data + Terminal/Console) */
+.workspace[data-layout="side-right"] .pane-stdin,
+.workspace[data-layout="side-left"] .pane-stdin {
+  flex: 0 0 var(--split-stdin);
+  min-height: 100px;
+  max-height: 62%;
 }
 
-.workspace[data-layout="stack-bottom"] .io-area.has-both-side-panes .pane-plot,
-.workspace[data-layout="stack-top"] .io-area.has-both-side-panes .pane-plot {
-  max-width: 32%;
+.workspace[data-layout="stack-bottom"] .pane-stdin,
+.workspace[data-layout="stack-top"] .pane-stdin {
+  flex: 0 0 var(--split-stdin);
+  min-width: 190px;
+  max-width: 58%;
 }
 
-.workspace[data-layout="stack-bottom"] .io-area.has-both-side-panes .pane-stdin .pane-file-hint,
-.workspace[data-layout="stack-bottom"] .io-area.has-both-side-panes .pane-stdin .pane-meta,
-.workspace[data-layout="stack-top"] .io-area.has-both-side-panes .pane-stdin .pane-file-hint,
-.workspace[data-layout="stack-top"] .io-area.has-both-side-panes .pane-stdin .pane-meta {
-  display: none;
+.pane-console {
+  flex: 1 1 0;
+  min-width: 220px;
+  min-height: 120px;
 }
-
-.workspace[data-layout="stack-bottom"] .io-area.has-both-side-panes .pane-header,
-.workspace[data-layout="stack-top"] .io-area.has-both-side-panes .pane-header {
-  padding: 0 7px;
-  gap: 4px;
-}
-
-.workspace[data-layout="stack-bottom"] .io-area.has-both-side-panes .console-tab,
-.workspace[data-layout="stack-bottom"] .io-area.has-both-side-panes .mode-btn,
-.workspace[data-layout="stack-top"] .io-area.has-both-side-panes .console-tab,
-.workspace[data-layout="stack-top"] .io-area.has-both-side-panes .mode-btn {
-  padding: 3px 6px;
-  font-size: 11px;
-}
-
-.workspace[data-layout="stack-bottom"] .io-area.has-both-side-panes .mini-btn,
-.workspace[data-layout="stack-top"] .io-area.has-both-side-panes .mini-btn {
-  padding: 3px 5px;
-  font-size: 11px;
-}
-
-.workspace[data-layout="side-right"] .io-area.has-both-side-panes .pane-stdin,
-.workspace[data-layout="side-left"] .io-area.has-both-side-panes .pane-stdin {
-  max-height: 28%;
-}
-
-.workspace[data-layout="side-right"] .io-area.has-both-side-panes .pane-plot,
-.workspace[data-layout="side-left"] .io-area.has-both-side-panes .pane-plot {
-  max-height: 38%;
-}
-
-.pane-console { flex: 1 1 0; min-width: 180px; min-height: 120px; }
 
 /* ---------------- PANE WINDOW CONTROLS (COLLAPSE / MAXIMIZE) ---------------- */
 .reset-project-btn:hover {
@@ -850,53 +824,40 @@ html.is-presentation-mode .workspace[data-maximized] .pane .pane-header {
   display: block;
 }
 
-/* Maximized Solo Pane */
+/* Maximized Solo Pane (Symmetric for all 4 panes) */
 .workspace[data-maximized="editor"] > #mainSplitter,
-.workspace[data-maximized="editor"] > #ioArea {
+.workspace[data-maximized="editor"] > #ioArea,
+.workspace[data-maximized="editor"] #plotPane,
+.workspace[data-maximized="editor"] #plotSplitter {
   display: none !important;
 }
 
-.workspace[data-maximized="editor"] > #editorPane {
-  flex: 1 1 100% !important;
-  min-width: 0 !important;
-  max-width: none !important;
-  min-height: 0 !important;
-  max-height: none !important;
-}
-
-.workspace[data-maximized="console"] > #editorPane,
-.workspace[data-maximized="console"] > #mainSplitter,
-.workspace[data-maximized="console"] #stdinPane,
-.workspace[data-maximized="console"] #plotPane,
-.workspace[data-maximized="console"] #stdinSplitter,
-.workspace[data-maximized="console"] #plotSplitter {
-  display: none !important;
-}
-
-.workspace[data-maximized="plot"] > #editorPane,
 .workspace[data-maximized="plot"] > #mainSplitter,
-.workspace[data-maximized="plot"] #stdinPane,
-.workspace[data-maximized="plot"] #consolePane,
-.workspace[data-maximized="plot"] #stdinSplitter,
+.workspace[data-maximized="plot"] > #ioArea,
+.workspace[data-maximized="plot"] #editorPane,
 .workspace[data-maximized="plot"] #plotSplitter {
   display: none !important;
 }
 
-.workspace[data-maximized="stdin"] > #editorPane,
-.workspace[data-maximized="stdin"] > #mainSplitter,
-.workspace[data-maximized="stdin"] #plotPane,
-.workspace[data-maximized="stdin"] #consolePane,
-.workspace[data-maximized="stdin"] #stdinSplitter,
-.workspace[data-maximized="stdin"] #plotSplitter {
+.workspace[data-maximized="console"] > #codeArea,
+.workspace[data-maximized="console"] > #mainSplitter,
+.workspace[data-maximized="console"] #stdinPane,
+.workspace[data-maximized="console"] #stdinSplitter {
   display: none !important;
 }
 
+.workspace[data-maximized="stdin"] > #codeArea,
+.workspace[data-maximized="stdin"] > #mainSplitter,
+.workspace[data-maximized="stdin"] #consolePane,
+.workspace[data-maximized="stdin"] #stdinSplitter {
+  display: none !important;
+}
+
+.workspace[data-maximized="editor"] > #codeArea,
+.workspace[data-maximized="plot"] > #codeArea,
 .workspace[data-maximized="console"] > #ioArea,
-.workspace[data-maximized="plot"] > #ioArea,
 .workspace[data-maximized="stdin"] > #ioArea,
-.workspace[data-maximized="console"] #consolePane,
-.workspace[data-maximized="plot"] #plotPane,
-.workspace[data-maximized="stdin"] #stdinPane {
+.workspace[data-maximized] .pane.is-maximized {
   flex: 1 1 100% !important;
   min-width: 0 !important;
   max-width: none !important;
@@ -904,12 +865,12 @@ html.is-presentation-mode .workspace[data-maximized] .pane .pane-header {
   max-height: none !important;
 }
 
-/* Collapsed Panes (Slim Horizontal Bar or Vertical Rail depending on Layout) */
+/* Collapsed Panes: clean horizontal bar (.is-collapsed-bar) or vertical rail (.is-collapsed-rail) */
 .pane.is-collapsed > :not(.pane-header) {
   display: none !important;
 }
 
-.pane.is-collapsed .pane-header {
+.pane.is-collapsed > .pane-header {
   border-bottom: none;
   cursor: pointer;
 }
@@ -923,25 +884,39 @@ html.is-presentation-mode .workspace[data-maximized] .pane .pane-header {
   display: none !important;
 }
 
-/* Horizontal collapsed bars (stacked vertically) */
-.workspace[data-layout="stack-bottom"] > .pane-editor.is-collapsed,
-.workspace[data-layout="stack-top"] > .pane-editor.is-collapsed,
-.workspace[data-layout="side-right"] .io-area > .pane.is-collapsed,
-.workspace[data-layout="side-left"] .io-area > .pane.is-collapsed {
+.pane.is-collapsed .console-tabs {
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+}
+
+.pane.is-collapsed .console-tab:not(.active) {
+  display: none;
+}
+
+.pane.is-collapsed .console-tab.active {
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+  color: var(--text-primary);
+}
+
+/* Collapsed Horizontal Bar */
+.pane.is-collapsed-bar {
   flex: 0 0 var(--pane-header-h) !important;
   min-height: var(--pane-header-h) !important;
   max-height: var(--pane-header-h) !important;
 }
 
-.workspace[data-layout="stack-bottom"] > .io-area.is-io-collapsed,
-.workspace[data-layout="stack-top"] > .io-area.is-io-collapsed {
+.code-area.is-area-collapsed-bar,
+.io-area.is-area-collapsed-bar {
   flex: 0 0 var(--pane-header-h) !important;
   min-height: var(--pane-header-h) !important;
   max-height: var(--pane-header-h) !important;
 }
 
-.workspace[data-layout="stack-bottom"] > .io-area.is-io-collapsed .pane.is-collapsed,
-.workspace[data-layout="stack-top"] > .io-area.is-io-collapsed .pane.is-collapsed {
+.code-area.is-area-collapsed-bar > .pane.is-collapsed,
+.io-area.is-area-collapsed-bar > .pane.is-collapsed {
   flex: 1 1 0 !important;
   min-width: 0 !important;
   max-width: none !important;
@@ -949,31 +924,24 @@ html.is-presentation-mode .workspace[data-maximized] .pane .pane-header {
   max-height: var(--pane-header-h) !important;
 }
 
-.workspace[data-layout="stack-bottom"].has-io-collapsed > .pane-editor,
-.workspace[data-layout="stack-top"].has-io-collapsed > .pane-editor {
-  flex: 1 1 0 !important;
+/* Collapsed Vertical Rail */
+.pane.is-collapsed-rail {
+  flex: 0 0 38px !important;
+  min-width: 38px !important;
+  max-width: 38px !important;
+  min-height: 0 !important;
   max-height: none !important;
 }
 
-/* Vertical collapsed rails (side-by-side) */
-.workspace[data-layout="side-right"] > .pane-editor.is-collapsed,
-.workspace[data-layout="side-left"] > .pane-editor.is-collapsed,
-.workspace[data-layout="stack-bottom"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed,
-.workspace[data-layout="stack-top"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed {
+.code-area.is-area-collapsed-rail,
+.io-area.is-area-collapsed-rail {
   flex: 0 0 38px !important;
   min-width: 38px !important;
   max-width: 38px !important;
 }
 
-.workspace[data-layout="side-right"] > .io-area.is-io-collapsed,
-.workspace[data-layout="side-left"] > .io-area.is-io-collapsed {
-  flex: 0 0 38px !important;
-  min-width: 38px !important;
-  max-width: 38px !important;
-}
-
-.workspace[data-layout="side-right"] > .io-area.is-io-collapsed .pane.is-collapsed,
-.workspace[data-layout="side-left"] > .io-area.is-io-collapsed .pane.is-collapsed {
+.code-area.is-area-collapsed-rail > .pane.is-collapsed,
+.io-area.is-area-collapsed-rail > .pane.is-collapsed {
   flex: 1 1 0 !important;
   min-width: 38px !important;
   max-width: 38px !important;
@@ -981,79 +949,57 @@ html.is-presentation-mode .workspace[data-maximized] .pane .pane-header {
   max-height: none !important;
 }
 
-.workspace[data-layout="side-right"].has-io-collapsed > .pane-editor,
-.workspace[data-layout="side-left"].has-io-collapsed > .pane-editor {
-  flex: 1 1 0 !important;
-  max-width: none !important;
-}
-
-/* Rotate collapsed header into sleek vertical rail when side-by-side */
-.workspace[data-layout="side-right"] > .pane-editor.is-collapsed .pane-header,
-.workspace[data-layout="side-left"] > .pane-editor.is-collapsed .pane-header,
-.workspace[data-layout="side-right"] > .io-area.is-io-collapsed .pane.is-collapsed .pane-header,
-.workspace[data-layout="side-left"] > .io-area.is-io-collapsed .pane.is-collapsed .pane-header,
-.workspace[data-layout="stack-bottom"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .pane-header,
-.workspace[data-layout="stack-top"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .pane-header {
+.pane.is-collapsed-rail > .pane-header {
   flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
   height: 100%;
   min-height: 0;
-  padding: 8px 0;
-  justify-content: flex-start;
-  gap: 10px;
+  padding: 10px 0 12px;
+  gap: 12px;
 }
 
-.workspace[data-layout="side-right"] > .pane-editor.is-collapsed .pane-title-wrap,
-.workspace[data-layout="side-left"] > .pane-editor.is-collapsed .pane-title-wrap,
-.workspace[data-layout="side-right"] > .io-area.is-io-collapsed .pane.is-collapsed .pane-title-wrap,
-.workspace[data-layout="side-left"] > .io-area.is-io-collapsed .pane.is-collapsed .pane-title-wrap,
-.workspace[data-layout="stack-bottom"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .pane-title-wrap,
-.workspace[data-layout="stack-top"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .pane-title-wrap {
+.pane.is-collapsed-rail .pane-actions {
+  order: 1;
+  flex-shrink: 0;
+}
+
+.pane.is-collapsed-rail .pane-title-wrap {
+  order: 2;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   writing-mode: vertical-rl;
   transform: rotate(180deg);
-  order: 2;
-  gap: 4px;
+  overflow: hidden;
+  gap: 6px;
 }
 
-.workspace[data-layout="side-right"] > .pane-editor.is-collapsed .console-tabs,
-.workspace[data-layout="side-left"] > .pane-editor.is-collapsed .console-tabs,
-.workspace[data-layout="side-right"] > .io-area.is-io-collapsed .pane.is-collapsed .console-tabs,
-.workspace[data-layout="side-left"] > .io-area.is-io-collapsed .pane.is-collapsed .console-tabs,
-.workspace[data-layout="stack-bottom"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .console-tabs,
-.workspace[data-layout="stack-top"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .console-tabs {
-  padding: 0;
-  background: transparent;
-  border-color: transparent;
+.pane.is-collapsed-rail .file-trigger {
+  height: auto !important;
+  width: auto !important;
+  padding: 0 !important;
+  gap: 6px;
+  pointer-events: none;
 }
 
-.workspace[data-layout="side-right"] > .io-area.is-io-collapsed .pane.is-collapsed .console-tab:not(.active),
-.workspace[data-layout="side-left"] > .io-area.is-io-collapsed .pane.is-collapsed .console-tab:not(.active),
-.workspace[data-layout="stack-bottom"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .console-tab:not(.active),
-.workspace[data-layout="stack-top"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .console-tab:not(.active) {
-  display: none;
+.pane.is-collapsed-rail .file-icon {
+  flex-shrink: 0;
 }
 
-.workspace[data-layout="side-right"] > .io-area.is-io-collapsed .pane.is-collapsed .console-tab.active,
-.workspace[data-layout="side-left"] > .io-area.is-io-collapsed .pane.is-collapsed .console-tab.active,
-.workspace[data-layout="stack-bottom"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .console-tab.active,
-.workspace[data-layout="stack-top"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .console-tab.active {
-  background: transparent;
-  box-shadow: none;
-  padding: 0;
-  color: var(--text-primary);
+/* Expand sibling area/pane cleanly when its partner is collapsed */
+.workspace.has-io-collapsed > .code-area,
+.workspace.has-code-collapsed > .io-area {
+  flex: 1 1 0 !important;
+  max-width: none !important;
+  max-height: none !important;
 }
 
-.workspace[data-layout="side-right"] > .pane-editor.is-collapsed .pane-actions,
-.workspace[data-layout="side-left"] > .pane-editor.is-collapsed .pane-actions,
-.workspace[data-layout="side-right"] > .io-area.is-io-collapsed .pane.is-collapsed .pane-actions,
-.workspace[data-layout="side-left"] > .io-area.is-io-collapsed .pane.is-collapsed .pane-actions,
-.workspace[data-layout="stack-bottom"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .pane-actions,
-.workspace[data-layout="stack-top"] .io-area:not(.is-io-collapsed) > .pane.is-collapsed .pane-actions {
-  order: 1;
-}
-
-/* When console is collapsed alongside open Plot/Stdin, let Plot/Stdin expand cleanly */
-.io-area.has-console-collapsed > .pane-plot:not(.is-collapsed),
-.io-area.has-console-collapsed > .pane-stdin:not(.is-collapsed) {
+.code-area.has-sibling-collapsed > .pane:not(.is-collapsed),
+.io-area.has-sibling-collapsed > .pane:not(.is-collapsed) {
   flex: 1 1 0 !important;
   max-width: none !important;
   max-height: none !important;
@@ -1130,7 +1076,37 @@ body.is-resizing { user-select: none; }
   border-radius: var(--radius-lg);
   box-shadow: var(--pane-shadow);
   overflow: hidden;
+  container-type: inline-size;
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+@container (max-width: 520px) {
+  .pane-header {
+    padding: 0 7px;
+    gap: 5px;
+  }
+  .console-tab,
+  .mode-btn {
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+  .mini-btn {
+    padding: 3px 5px;
+    font-size: 11px;
+  }
+  .pane-actions {
+    gap: 2px;
+  }
+  .pane-win-sep {
+    display: none;
+  }
+}
+
+@container (max-width: 390px) {
+  .pane-file-hint,
+  .pane-meta {
+    display: none;
+  }
 }
 
 .pane:focus-within { border-color: var(--border-focus); }
@@ -1145,6 +1121,7 @@ body.is-resizing { user-select: none; }
   padding: 0 10px;
   background: var(--bg-pane-header);
   border-bottom: 1px solid var(--border-header);
+  overflow: hidden;
   user-select: none;
 }
 
@@ -1153,6 +1130,7 @@ body.is-resizing { user-select: none; }
   align-items: center;
   gap: 6px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .pane-title {
@@ -1160,6 +1138,7 @@ body.is-resizing { user-select: none; }
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .pane-file-hint {
@@ -1167,6 +1146,8 @@ body.is-resizing { user-select: none; }
   font-size: 10.5px;
   color: var(--text-muted);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mono-title { font-family: var(--font-mono); }
@@ -1175,12 +1156,15 @@ body.is-resizing { user-select: none; }
   font-size: 11px;
   color: var(--text-muted);
   font-family: var(--font-mono);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .pane-actions {
   display: flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .mini-btn {
@@ -1205,6 +1189,7 @@ body.is-resizing { user-select: none; }
   transition: all var(--transition-fast);
 }
 
+.mini-icon-btn[hidden] { display: none !important; }
 .mini-icon-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
 
 #copyCodeBtn .icon-check { display: none; color: var(--status-ok); }
@@ -2175,15 +2160,17 @@ body.is-resizing { user-select: none; }
     flex-direction: column;
   }
 
-  .workspace[data-layout="side-right"] .pane-editor,
-  .workspace[data-layout="side-left"] .pane-editor {
+  .workspace[data-layout="side-right"] > .code-area,
+  .workspace[data-layout="side-left"] > .code-area {
     flex: 0 0 52%;
     max-width: none;
     min-width: 0;
   }
 
-  .workspace[data-layout="stack-bottom"] .io-area,
-  .workspace[data-layout="stack-top"] .io-area {
+  .workspace[data-layout="stack-bottom"] > .code-area,
+  .workspace[data-layout="stack-top"] > .code-area,
+  .workspace[data-layout="stack-bottom"] > .io-area,
+  .workspace[data-layout="stack-top"] > .io-area {
     flex-direction: column;
   }
 

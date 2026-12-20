@@ -421,6 +421,7 @@ int main() {
   // ---------------- DOM REFERENCES ----------------
   const htmlEl = document.documentElement;
   const workspaceEl = document.getElementById('workspace');
+  const codeAreaEl = document.getElementById('codeArea');
   const ioAreaEl = document.getElementById('ioArea');
   const editorPaneEl = document.getElementById('editorPane');
   const consolePaneEl = document.getElementById('consolePane');
@@ -1044,8 +1045,8 @@ int main() {
     tabTerminalBtn.textContent = d.consoleTitle;
     tabReplBtn.textContent = d.tabRepl;
     tabReplBtn.title = d.tabReplTitle;
-    restartReplBtn.textContent = d.restartRepl;
     restartReplBtn.title = d.restartReplTitle;
+    restartReplBtn.setAttribute('aria-label', d.restartReplTitle);
     appHelpBtn.title = d.appHelpTitle;
     appHelpBtn.setAttribute('aria-label', d.appHelpTitle);
     modeInteractiveBtn.textContent = d.modeInteractive;
@@ -1068,8 +1069,10 @@ int main() {
     projectFilesHeadingEl.textContent = d.projectFilesHeading;
     cancelProjectModalBtn.textContent = d.cancel;
     confirmProjectDownloadBtn.textContent = d.confirmDownloadZip;
-    clearStdinBtn.textContent = d.clear;
-    clearConsoleBtn.textContent = d.clear;
+    clearStdinBtn.title = d.clear;
+    clearStdinBtn.setAttribute('aria-label', d.clear);
+    clearConsoleBtn.title = d.clear;
+    clearConsoleBtn.setAttribute('aria-label', d.clear);
     closeStdinBtn.title = d.close;
     plotPaneTitleEl.textContent = d.plotPaneTitle;
     downloadPlotBtn.title = d.downloadPlotTitle;
@@ -1386,6 +1389,7 @@ int main() {
     });
 
     applySplitRatios();
+    syncPaneWindowStates();
     requestAnimationFrame(() => editor.refresh());
   }
 
@@ -1409,6 +1413,7 @@ int main() {
 
   function syncPaneWindowStates() {
     const d = t();
+    const isStackLayout = state.layout === 'stack-bottom' || state.layout === 'stack-top';
 
     // Clear maximize if that pane was closed/hidden
     if (state.maximizedPane && !isPaneVisible(state.maximizedPane)) {
@@ -1421,11 +1426,50 @@ int main() {
       workspaceEl.removeAttribute('data-maximized');
     }
 
+    const visibleCodePanes = ['editor', 'plot'].filter((k) => isPaneVisible(k));
+    const visibleIoPanes = ['stdin', 'console'].filter((k) => isPaneVisible(k));
+
+    const allCodeCollapsed =
+      !state.maximizedPane &&
+      visibleCodePanes.length > 0 &&
+      visibleCodePanes.every((k) => state.collapsed[k]);
+    const allIoCollapsed =
+      !state.maximizedPane &&
+      visibleIoPanes.length > 0 &&
+      visibleIoPanes.every((k) => state.collapsed[k]);
+
+    const someCodeCollapsed =
+      !state.maximizedPane && !allCodeCollapsed && visibleCodePanes.some((k) => state.collapsed[k]);
+    const someIoCollapsed =
+      !state.maximizedPane && !allIoCollapsed && visibleIoPanes.some((k) => state.collapsed[k]);
+
+    codeAreaEl.classList.toggle('is-area-collapsed-bar', allCodeCollapsed && isStackLayout);
+    codeAreaEl.classList.toggle('is-area-collapsed-rail', allCodeCollapsed && !isStackLayout);
+    codeAreaEl.classList.toggle('has-sibling-collapsed', someCodeCollapsed);
+
+    ioAreaEl.classList.toggle('is-area-collapsed-bar', allIoCollapsed && isStackLayout);
+    ioAreaEl.classList.toggle('is-area-collapsed-rail', allIoCollapsed && !isStackLayout);
+    ioAreaEl.classList.toggle('has-sibling-collapsed', someIoCollapsed);
+
+    workspaceEl.classList.toggle('has-code-collapsed', allCodeCollapsed);
+    workspaceEl.classList.toggle('has-io-collapsed', allIoCollapsed);
+
     for (const [key, el] of Object.entries(PANE_ELS)) {
       const isMax = state.maximizedPane === key;
       const isCol = !isMax && Boolean(state.collapsed[key]);
+      const inCodeArea = key === 'editor' || key === 'plot';
+      const areaFullyCollapsed = inCodeArea ? allCodeCollapsed : allIoCollapsed;
+
+      // Collapsed orientation:
+      // - Whole area collapsed: horizontal bar in stack-* layouts, vertical rail in side-* layouts
+      // - Single pane inside an expanded area: vertical rail in stack-* (row area), horizontal bar in side-* (col area)
+      const useBar = isCol && (areaFullyCollapsed ? isStackLayout : !isStackLayout);
+      const useRail = isCol && !useBar;
+
       el.classList.toggle('is-maximized', isMax);
       el.classList.toggle('is-collapsed', isCol);
+      el.classList.toggle('is-collapsed-bar', useBar);
+      el.classList.toggle('is-collapsed-rail', useRail);
 
       const colBtn = el.querySelector(`[data-pane-collapse="${key}"]`);
       if (colBtn) {
@@ -1441,19 +1485,6 @@ int main() {
         maxBtn.setAttribute('aria-label', title);
       }
     }
-
-    const visibleIoPanes = ['stdin', 'plot', 'console'].filter((k) => isPaneVisible(k));
-    const allIoCollapsed =
-      !state.maximizedPane &&
-      visibleIoPanes.length > 0 &&
-      visibleIoPanes.every((k) => state.collapsed[k]);
-
-    ioAreaEl.classList.toggle('is-io-collapsed', allIoCollapsed);
-    workspaceEl.classList.toggle('has-io-collapsed', allIoCollapsed);
-    ioAreaEl.classList.toggle(
-      'has-console-collapsed',
-      !state.maximizedPane && !allIoCollapsed && Boolean(state.collapsed.console)
-    );
 
     requestAnimationFrame(() => editor.refresh());
   }
@@ -1540,7 +1571,6 @@ int main() {
     stdinSplitterEl.hidden = !showStdin;
     plotPaneEl.hidden = !showPlot;
     plotSplitterEl.hidden = !showPlot;
-    ioAreaEl.classList.toggle('has-both-side-panes', showStdin && showPlot);
 
     if (showStdin) {
       stdinInputEl.value = ws().files['input.txt'] || '';
@@ -3510,8 +3540,7 @@ int main() {
       const ratio = isSideLayout
         ? ((e.clientY - rect.top) / rect.height) * 100
         : ((e.clientX - rect.left) / rect.width) * 100;
-      const maxRatio = state.plotOpen ? 36 : 55;
-      state.splitStdin = Math.min(maxRatio, Math.max(16, ratio));
+      state.splitStdin = Math.min(58, Math.max(18, ratio));
       applySplitRatios();
     };
     const onPointerUp = () => {
@@ -3542,16 +3571,14 @@ int main() {
     };
     const onPointerMove = (e) => {
       if (!dragging) return;
-      const ioRect = ioAreaEl.getBoundingClientRect();
-      const plotRect = plotPaneEl.getBoundingClientRect();
+      const codeRect = codeAreaEl.getBoundingClientRect();
       const isSideLayout = state.layout === 'side-right' || state.layout === 'side-left';
       const ratio = isSideLayout
-        ? ((e.clientY - plotRect.top) / ioRect.height) * 100
-        : ((e.clientX - plotRect.left) / ioRect.width) * 100;
-      const bothOpen = !stdinPaneEl.hidden && !plotPaneEl.hidden;
-      const maxRatio = bothOpen ? 48 : 74;
-      state.splitPlot = Math.min(maxRatio, Math.max(18, ratio));
+        ? ((codeRect.bottom - e.clientY) / codeRect.height) * 100
+        : ((codeRect.right - e.clientX) / codeRect.width) * 100;
+      state.splitPlot = Math.min(75, Math.max(20, ratio));
       applySplitRatios();
+      editor.refresh();
     };
     const onPointerUp = () => {
       if (!dragging) return;
@@ -3559,14 +3586,16 @@ int main() {
       plotSplitterEl.classList.remove('is-dragging');
       document.body.classList.remove('is-resizing');
       saveStorage('splitPlot', state.splitPlot.toFixed(1));
+      editor.refresh();
     };
     plotSplitterEl.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     plotSplitterEl.addEventListener('dblclick', () => {
-      state.splitPlot = 45;
+      state.splitPlot = 42;
       applySplitRatios();
-      saveStorage('splitPlot', '45');
+      saveStorage('splitPlot', '42');
+      editor.refresh();
     });
   }
 
