@@ -1080,7 +1080,7 @@ body.is-resizing { user-select: none; }
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
-@container (max-width: 520px) {
+@container (max-width: 540px) {
   .pane-header {
     padding: 0 7px;
     gap: 5px;
@@ -1102,10 +1102,34 @@ body.is-resizing { user-select: none; }
   }
 }
 
-@container (max-width: 390px) {
+@container (max-width: 430px) {
   .pane-file-hint,
   .pane-meta {
     display: none;
+  }
+  .pane:not(.is-collapsed) > .pane-header {
+    height: auto;
+    min-height: var(--pane-header-h);
+    padding: 5px 7px;
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .pane:not(.is-collapsed) .pane-actions {
+    margin-left: auto;
+  }
+}
+
+/* Compact Presentation Mode headers when a pane is narrow on tablets */
+@container (max-width: 620px) {
+  html.is-presentation-mode .console-tab,
+  html.is-presentation-mode .mode-btn,
+  html.is-presentation-mode .mini-btn {
+    font-size: 12.5px;
+    padding: 3px 8px;
+  }
+  html.is-presentation-mode .pane-title,
+  html.is-presentation-mode .file-trigger {
+    font-size: 13.5px;
   }
 }
 
@@ -1823,8 +1847,8 @@ body.is-resizing { user-select: none; }
 
 .out-plot-card img {
   display: block;
-  max-width: min(100%, 420px);
-  max-height: 285px;
+  max-width: min(100%, 504px);
+  max-height: 342px;
   width: auto;
   height: auto;
   object-fit: contain;
@@ -2086,11 +2110,37 @@ body.is-resizing { user-select: none; }
     width: 14px;
   }
 
+  .workspace[data-layout="side-right"] > .splitter::after,
+  .workspace[data-layout="side-left"] > .splitter::after,
+  .workspace[data-layout="stack-bottom"] .splitter-sub::after,
+  .workspace[data-layout="stack-top"] .splitter-sub::after {
+    width: 5px;
+    height: 48px;
+  }
+
   .workspace[data-layout="stack-bottom"] > .splitter,
   .workspace[data-layout="stack-top"] > .splitter,
   .workspace[data-layout="side-right"] .splitter-sub,
   .workspace[data-layout="side-left"] .splitter-sub {
     height: 14px;
+  }
+
+  .workspace[data-layout="stack-bottom"] > .splitter::after,
+  .workspace[data-layout="stack-top"] > .splitter::after,
+  .workspace[data-layout="side-right"] .splitter-sub::after,
+  .workspace[data-layout="side-left"] .splitter-sub::after {
+    height: 5px;
+    width: 48px;
+  }
+
+  .pane.is-collapsed-rail,
+  .code-area.is-area-collapsed-rail,
+  .io-area.is-area-collapsed-rail,
+  .code-area.is-area-collapsed-rail > .pane.is-collapsed,
+  .io-area.is-area-collapsed-rail > .pane.is-collapsed {
+    flex: 0 0 42px !important;
+    min-width: 42px !important;
+    max-width: 42px !important;
   }
 
   .help-btn {
@@ -2100,26 +2150,57 @@ body.is-resizing { user-select: none; }
   }
 
   .zoom-btn {
-    width: 24px;
-    height: 24px;
+    width: 26px;
+    height: 26px;
   }
 
   .mini-icon-btn {
     width: 28px;
     height: 28px;
   }
+
+  .out-plot-dl {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
 }
 
-/* Tablet Portrait & Medium Screens */
-@media (max-width: 960px) {
+/* Tablet Portrait & Landscape Compactness (700px - 1080px) */
+@media (max-width: 1080px) {
   .topbar {
     gap: 6px;
+    padding: 0 10px;
+  }
+
+  .topbar-left,
+  .topbar-right {
+    gap: 6px;
+  }
+
+  .brand-logo { height: 26px; }
+  .lang-trigger { min-width: 96px; }
+}
+
+@media (max-width: 900px) {
+  .topbar {
+    gap: 5px;
     padding: 0 8px;
   }
 
+  .topbar-left,
+  .topbar-right {
+    gap: 5px;
+  }
+
   .divider-v { display: none; }
-  .brand-logo { height: 25px; }
-  .lang-trigger { min-width: 96px; }
+  .brand-logo { height: 23px; }
+  .brand-code-sub { font-size: 9px; }
+  .lang-trigger { min-width: 84px; padding: 0 7px; gap: 5px; }
+  .locale-trigger { min-width: 58px; padding: 0 6px; gap: 4px; }
+  .btn-run { height: 32px; padding: 0 11px; font-size: 12.5px; }
+  .theme-btn { width: 30px; height: 30px; }
+  .layout-btn { width: 26px; height: 26px; }
+  .workspace { padding: 6px; }
 }
 
 /* Mobile & Compact Tablet Screens */
@@ -2187,6 +2268,10 @@ body.is-resizing { user-select: none; }
     max-width: none;
     min-width: 0;
     min-height: 180px;
+  }
+
+  .out-plot-card img {
+    max-height: 250px;
   }
 
   .pane-header {

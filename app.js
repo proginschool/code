@@ -1410,7 +1410,12 @@ int main() {
 
   function syncPaneWindowStates() {
     const d = t();
-    const isStackLayout = state.layout === 'stack-bottom' || state.layout === 'stack-top';
+    const wsDir = getComputedStyle(workspaceEl).flexDirection;
+    const isStackLayout = wsDir === 'column' || wsDir === 'column-reverse';
+    const codeDir = getComputedStyle(codeAreaEl).flexDirection;
+    const ioDir = getComputedStyle(ioAreaEl).flexDirection;
+    const isCodeRow = codeDir === 'row' || codeDir === 'row-reverse';
+    const isIoRow = ioDir === 'row' || ioDir === 'row-reverse';
 
     // Clear maximize if that pane was closed/hidden
     if (state.maximizedPane && !isPaneVisible(state.maximizedPane)) {
@@ -1456,11 +1461,10 @@ int main() {
       const isCol = !isMax && Boolean(state.collapsed[key]);
       const inCodeArea = key === 'editor' || key === 'plot';
       const areaFullyCollapsed = inCodeArea ? allCodeCollapsed : allIoCollapsed;
+      const areaIsRow = inCodeArea ? isCodeRow : isIoRow;
 
-      // Collapsed orientation:
-      // - Whole area collapsed: horizontal bar in stack-* layouts, vertical rail in side-* layouts
-      // - Single pane inside an expanded area: vertical rail in stack-* (row area), horizontal bar in side-* (col area)
-      const useBar = isCol && (areaFullyCollapsed ? isStackLayout : !isStackLayout);
+      // Collapsed orientation matches actual computed flex direction (handles mobile/tablet breakpoints too!)
+      const useBar = isCol && (areaFullyCollapsed ? isStackLayout : !areaIsRow);
       const useRail = isCol && !useBar;
 
       el.classList.toggle('is-maximized', isMax);
@@ -3493,11 +3497,12 @@ int main() {
     const onPointerMove = (e) => {
       if (!dragging) return;
       const rect = workspaceEl.getBoundingClientRect();
+      const wsDir = getComputedStyle(workspaceEl).flexDirection;
       let ratio = 54;
-      if (state.layout === 'side-right') ratio = ((e.clientX - rect.left) / rect.width) * 100;
-      else if (state.layout === 'side-left') ratio = ((rect.right - e.clientX) / rect.width) * 100;
-      else if (state.layout === 'stack-bottom') ratio = ((e.clientY - rect.top) / rect.height) * 100;
-      else if (state.layout === 'stack-top') ratio = ((rect.bottom - e.clientY) / rect.height) * 100;
+      if (wsDir === 'row') ratio = ((e.clientX - rect.left) / rect.width) * 100;
+      else if (wsDir === 'row-reverse') ratio = ((rect.right - e.clientX) / rect.width) * 100;
+      else if (wsDir === 'column') ratio = ((e.clientY - rect.top) / rect.height) * 100;
+      else if (wsDir === 'column-reverse') ratio = ((rect.bottom - e.clientY) / rect.height) * 100;
       state.splitMain = Math.min(78, Math.max(22, ratio));
       applySplitRatios();
       editor.refresh();
@@ -3533,8 +3538,8 @@ int main() {
     const onPointerMove = (e) => {
       if (!dragging) return;
       const rect = ioAreaEl.getBoundingClientRect();
-      const isSideLayout = state.layout === 'side-right' || state.layout === 'side-left';
-      const ratio = isSideLayout
+      const isCol = getComputedStyle(ioAreaEl).flexDirection === 'column';
+      const ratio = isCol
         ? ((e.clientY - rect.top) / rect.height) * 100
         : ((e.clientX - rect.left) / rect.width) * 100;
       state.splitStdin = Math.min(58, Math.max(18, ratio));
@@ -3569,8 +3574,8 @@ int main() {
     const onPointerMove = (e) => {
       if (!dragging) return;
       const codeRect = codeAreaEl.getBoundingClientRect();
-      const isSideLayout = state.layout === 'side-right' || state.layout === 'side-left';
-      const ratio = isSideLayout
+      const isCol = getComputedStyle(codeAreaEl).flexDirection === 'column';
+      const ratio = isCol
         ? ((codeRect.bottom - e.clientY) / codeRect.height) * 100
         : ((codeRect.right - e.clientX) / codeRect.width) * 100;
       state.splitPlot = Math.min(75, Math.max(20, ratio));
@@ -3989,8 +3994,10 @@ int main() {
     if (window.visualViewport) {
       document.documentElement.style.setProperty('--app-height', `${Math.round(window.visualViewport.height)}px`);
       editor.refresh();
-      if (state.waitingInput || document.activeElement === terminalCmdInputEl) {
-        scrollConsoleToBottom('terminal');
+      if (editor.hasFocus()) {
+        editor.scrollIntoView(editor.getCursor(), 36);
+      } else if (state.waitingInput || document.activeElement === terminalCmdInputEl) {
+        scrollConsoleToBottom(state.replRunning ? 'repl' : 'terminal');
       } else if (document.activeElement === replCmdInputEl) {
         scrollConsoleToBottom('repl');
       }
@@ -4002,7 +4009,10 @@ int main() {
     syncVisualViewportHeight();
   }
 
-  window.addEventListener('resize', () => editor.refresh());
+  window.addEventListener('resize', () => {
+    syncPaneWindowStates();
+    editor.refresh();
+  });
 
   // ---------------- INIT ----------------
   applyTheme(state.theme);
